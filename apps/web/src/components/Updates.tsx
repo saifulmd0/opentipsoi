@@ -125,7 +125,7 @@ export function UpdatesSection() {
               <strong>{t("Version {v} is available", { v: next.version })}</strong>
               {next.publishedAt && <span className="muted small"> · {formatDate(next.publishedAt.slice(0, 10))}</span>}
             </div>
-            {next.notes && <pre className="release-notes">{next.notes}</pre>}
+            {next.notes && <pre className="release-notes">{next.notes.replace(/\n[ \t]+/g, " ")}</pre>}
             {status.available.length > 1 && <p className="muted small">{t("Installing it also brings the changes of {n} earlier versions.", { n: status.available.length - 1 })}</p>}
             <p className="small">
               <a href={next.url} target="_blank" rel="noreferrer">
