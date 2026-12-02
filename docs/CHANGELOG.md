@@ -1,5 +1,10 @@
 # Changes
 
+## 1.1.0
+
+- নির্দেশিকা (Guide): a setup and user guide in easy Bangla, with 36 screenshots, inside the app
+  (left menu → নির্দেশিকা, and Settings → সেটআপ নির্দেশিকা). Also readable on GitHub (docs/GUIDE-BN.md).
+
 ## 1.0.3
 
 - Change your sign-in email under My account (and in the employee portal); it asks for your password.

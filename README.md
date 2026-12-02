@@ -1,5 +1,7 @@
 # OpenTipsoi
 
+**বাংলা নির্দেশিকা:** সেটআপ ও ব্যবহারের পুরো নির্দেশিকা, ছবিসহ: [docs/GUIDE-BN.md](docs/GUIDE-BN.md) (অ্যাপের ভেতরেও **নির্দেশিকা** মেনুতে আছে)।
+
 Open-source attendance and HR management for **Tipsoi Prompt** biometric terminals
 (face, fingerprint, card and PIN), running as a self-hosted web app.
 

@@ -72,6 +72,12 @@ const paths: Record<string, ReactNode> = {
     </>
   ),
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  guide: (
+    <>
+      <path d="M4 5.5C6.5 4.3 9.3 4.3 12 6c2.7-1.7 5.5-1.7 8-.5V19c-2.5-1.2-5.3-1.2-8 .5-2.7-1.7-5.5-1.7-8-.5Z" />
+      <path d="M12 6v13.5" />
+    </>
+  ),
   account: (
     <>
       <circle cx="12" cy="9" r="3.5" />
@@ -176,6 +182,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
             <span className="side-label">{t("Setup")}</span>
             {link("/devices", "devices", "Devices")}
             {can("owner", "admin") && link("/settings", "settings", "Settings", update ? 1 : 0)}
+            {link("/help", "guide", "Guide")}
           </div>
         </nav>
         <div className="side-foot">

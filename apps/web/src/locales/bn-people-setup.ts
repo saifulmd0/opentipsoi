@@ -563,4 +563,7 @@ export const bn: Record<string, string> = {
   "Changed. Sign in with the new email from now on.": "বদলানো হয়েছে। এখন থেকে নতুন ইমেইল দিয়ে সাইন ইন করুন।",
   "New email for {name}": "{name}-এর নতুন ইমেইল",
   "changed their sign-in email": "সাইন-ইন ইমেইল বদলেছেন",
+  // The guide.
+  "Guide": "নির্দেশিকা",
+  "Setup guide (Bangla)": "সেটআপ নির্দেশিকা",
 };

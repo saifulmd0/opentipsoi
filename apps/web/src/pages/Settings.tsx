@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, type NamedItem, type StaffRole as Role } from "../api";
 import { useAuth } from "../auth";
 import { ErrorNotice, useOrg } from "../components/common";
@@ -27,6 +28,9 @@ export function Settings() {
           <h1>{t("Settings")}</h1>
           <p>{t("Company details, how your organization is structured, and who can sign in.")}</p>
         </div>
+        <Link className="button" to="/help">
+          {t("Setup guide (Bangla)")}
+        </Link>
       </div>
       {org && <CompanySection name={org.company.name} requireTwoFactor={!!org.company.requireStaffTwoFactor} onSaved={reload} />}
       {org &&

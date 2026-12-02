@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { HelpPage } from "./pages/Help";
 import { AuthGate, useAuth } from "./auth";
 import { LiveProvider } from "./live";
 import { StaffShell } from "./components/Shell";
@@ -72,6 +73,7 @@ function ByRole() {
               <Route path="/punches" element={<Punches />} />
               <Route path="/settings" element={<Settings />} />
               <Route path="/account" element={<AccountPage />} />
+              <Route path="/help" element={<HelpPage />} />
               <Route path="*" element={<p>That page does not exist.</p>} />
             </Routes>
           </StaffShell>
