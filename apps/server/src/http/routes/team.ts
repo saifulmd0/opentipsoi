@@ -13,7 +13,12 @@ const createBody = z.object({
   role: z.enum(ROLES),
 });
 const patchBody = z
-  .object({ name: z.string().trim().min(1).max(100), role: z.enum(ROLES), active: z.boolean() })
+  .object({
+    name: z.string().trim().min(1).max(100),
+    email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(200),
+    role: z.enum(ROLES),
+    active: z.boolean(),
+  })
   .partial()
   .strict();
 

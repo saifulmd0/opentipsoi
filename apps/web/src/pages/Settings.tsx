@@ -231,6 +231,7 @@ function TeamSection() {
   const [error, setError] = useState<string | null>(null);
   const [secret, setSecret] = useState<{ who: string; password: string } | null>(null);
   const [form, setForm] = useState({ name: "", email: "", role: "hr" as Role });
+  const [editEmail, setEditEmail] = useState<{ id: number; value: string } | null>(null);
 
   const load = useCallback(() => {
     api<TeamMember[]>("/api/team").then(setTeam).catch((e: Error) => setError(e.message));
@@ -282,7 +283,38 @@ function TeamSection() {
                 <tr key={u.id}>
                   <td>
                     {u.name} {self && <span className="muted small">{t("(you)")}</span>}
-                    <div className="muted small">{u.email}</div>
+                    {editEmail?.id === u.id ? (
+                      <form
+                        className="inline-row"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void run(async () => {
+                            await api(`/api/team/${u.id}`, { method: "PATCH", body: { email: editEmail.value } });
+                            setEditEmail(null);
+                          });
+                        }}
+                      >
+                        <input type="email" required maxLength={200} aria-label={t("New email for {name}", { name: u.name })} value={editEmail.value} onChange={(e) => setEditEmail({ id: u.id, value: e.target.value })} autoFocus />
+                        <button className="primary" type="submit">
+                          {t("Save")}
+                        </button>
+                        <button type="button" className="quiet" onClick={() => setEditEmail(null)}>
+                          {t("Cancel")}
+                        </button>
+                      </form>
+                    ) : (
+                      <div className="muted small">
+                        {u.email}
+                        {!locked && (
+                          <>
+                            {" "}
+                            <button type="button" className="link-button small" onClick={() => setEditEmail({ id: u.id, value: u.email })}>
+                              {t("Change email")}
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
                     {!u.active && <div className="status blocked small">{t("Deactivated")}</div>}
                     {u.active && u.mustChangePassword && <div className="status pending small">{t("Has not chosen a password yet")}</div>}
                     {u.twoFactor && <div className="muted small">{t("Two-step sign-in on")}</div>}
@@ -430,6 +462,7 @@ const ACTION_TEXT: Record<string, string> = {
   "2fa.enable": "turned on two-step sign-in",
   "2fa.disable": "turned off two-step sign-in",
   "2fa.reset": "turned off someone's two-step sign-in",
+  "email.change": "changed their sign-in email",
   "update.install": "installed a new version",
   "update.settings": "changed update settings",
   "backup.create": "made a database backup",

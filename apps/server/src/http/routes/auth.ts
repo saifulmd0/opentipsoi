@@ -50,6 +50,10 @@ const setupBody = z.object({
 const loginBody = z.object({ email: z.string().trim().toLowerCase().min(1, "Enter your email or employee number.").max(200), password: z.string().max(200) });
 const codeBody = z.object({ ticket: z.string().min(10).max(100), code: z.string().trim().max(10) });
 const passwordBody = z.object({ current: z.string().max(200), next: z.string() });
+const emailBody = z.object({
+  email: z.string().trim().toLowerCase().email("Enter a valid email address.").max(200),
+  password: z.string().max(200),
+});
 
 function sameSecret(a: string, b: string) {
   const x = Buffer.from(a);
@@ -284,6 +288,18 @@ export function registerAuth(app: FastifyInstance, ctx: AppContext) {
     if (req.sessionToken) await deleteSession(db, req.sessionToken);
     reply.clearCookie(SESSION_COOKIE, { path: "/" });
     return { ok: true };
+  });
+
+  /** Change my own sign-in email. Needs the current password, like a password change. */
+  app.post("/api/auth/email", async (req) => {
+    const me = currentUser(req);
+    if (me.isApiKey) throw new HttpError(400, "The API key has no email.");
+    const body = emailBody.parse(req.body);
+    const [row] = await db.select().from(users).where(eq(users.id, me.id)).limit(1);
+    if (!row || !(await verifyPassword(body.password, row.passwordHash))) throw new HttpError(400, "Your password is not right.");
+    await db.update(users).set({ email: body.email }).where(eq(users.id, me.id));
+    await audit(ctx, me, "email.change", "user", me.id, { from: row.email.endsWith(".invalid") ? null : row.email, to: body.email });
+    return { ok: true, email: body.email };
   });
 
   app.post("/api/auth/password", async (req) => {

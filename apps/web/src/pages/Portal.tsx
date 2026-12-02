@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from "react-router-dom";
 import { api, type AttendanceDay, type LeaveBalance, type LeaveCheck, type LeaveRequest, type LeaveType, type Payslip, type Totals } from "../api";
 import { useAuth } from "../auth";
-import { PasswordForm, TwoFactorSection } from "../components/Account";
+import { EmailForm, PasswordForm, TwoFactorSection } from "../components/Account";
 import { DayBadge } from "../components/attendance";
 import { ErrorNotice, KeepActiveNavInView } from "../components/common";
 import { addMonths, dayKey, dayNumber, formatMinutes, formatMoney, formatTime, takeable, timeAgo } from "../format";
@@ -714,6 +714,7 @@ function PortalProfile({ me, onSaved }: { me: MeProfile | null; onSaved: () => v
         <ErrorNotice message={error} />
       </form>
       <div style={{ marginTop: "1rem" }}>
+        <EmailForm />
         <PasswordForm />
         <TwoFactorSection />
       </div>

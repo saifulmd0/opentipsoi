@@ -1,5 +1,10 @@
 # Changes
 
+## 1.0.3
+
+- Change your sign-in email under My account (and in the employee portal); it asks for your password.
+- Owners and admins can correct a team member's email under Settings → Team.
+
 ## 1.0.2
 
 - MikroTik guide rewritten from a real install (hAP ax³, RouterOS 7.25): three containers,

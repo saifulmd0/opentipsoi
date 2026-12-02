@@ -556,4 +556,11 @@ export const bn: Record<string, string> = {
   "made a database backup": "ডাটাবেসের ব্যাকআপ নিয়েছেন",
   "downloaded a database backup": "ডাটাবেসের ব্যাকআপ ডাউনলোড করেছেন",
   "Download": "ডাউনলোড",
+  "Email you sign in with": "যে ইমেইল দিয়ে সাইন ইন করেন",
+  "Your password": "আপনার পাসওয়ার্ড",
+  "Needed to change your email.": "ইমেইল বদলাতে লাগবে।",
+  "Change email": "ইমেইল বদলান",
+  "Changed. Sign in with the new email from now on.": "বদলানো হয়েছে। এখন থেকে নতুন ইমেইল দিয়ে সাইন ইন করুন।",
+  "New email for {name}": "{name}-এর নতুন ইমেইল",
+  "changed their sign-in email": "সাইন-ইন ইমেইল বদলেছেন",
 };

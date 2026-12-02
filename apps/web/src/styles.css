@@ -2248,3 +2248,20 @@ form[hidden] {
   padding-top: 1rem;
   border-top: 1px solid var(--line-soft);
 }
+
+/* A button that reads as a link, inside a line of text. */
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  color: var(--brand);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.link-button:hover {
+  background: none;
+  color: var(--brand-hover);
+}

@@ -4,6 +4,57 @@ import { useAuth } from "../auth";
 import { useT } from "../i18n";
 import { ErrorNotice } from "./common";
 
+/** Change the email I sign in with (asks for my password). */
+export function EmailForm() {
+  const t = useT();
+  const { me, refresh } = useAuth();
+  const [email, setEmail] = useState(me.email ?? "");
+  const [password, setPassword] = useState("");
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setDone(false);
+    try {
+      await api("/api/auth/email", { method: "POST", body: { email, password } });
+      setPassword("");
+      setDone(true);
+      await refresh();
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+  const unchanged = email.trim().toLowerCase() === (me.email ?? "");
+  return (
+    <form className="surface" onSubmit={save} style={{ marginBottom: "1rem" }}>
+      <h2 className="legend">{t("Email")}</h2>
+      <div className="form-grid">
+        <div className="field">
+          <label htmlFor="em-email">{t("Email you sign in with")}</label>
+          <input id="em-email" type="email" autoComplete="email" required maxLength={200} value={email} onChange={(e) => setEmail(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="em-password">{t("Your password")}</label>
+          <input id="em-password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          <span className="hint">{t("Needed to change your email.")}</span>
+        </div>
+      </div>
+      <div className="form-actions">
+        <button className="primary" type="submit" disabled={unchanged}>
+          {t("Change email")}
+        </button>
+        {done && (
+          <span className="muted small" role="status">
+            {t("Changed. Sign in with the new email from now on.")}
+          </span>
+        )}
+      </div>
+      <ErrorNotice message={error} />
+    </form>
+  );
+}
+
 /** Change my password. */
 export function PasswordForm() {
   const t = useT();
@@ -169,6 +220,7 @@ export function AccountPage() {
           </p>
         </div>
       </div>
+      <EmailForm />
       <PasswordForm />
       <TwoFactorSection />
     </>

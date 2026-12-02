@@ -151,6 +151,17 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
       expect((await call("GET", "/api/employees", undefined, hrCookie)).statusCode).toBe(200);
     });
 
+    it("changes sign-in emails: your own with your password, or a team member's as an owner", async () => {
+      expect((await call("POST", "/api/auth/email", { email: "rina@example.com", password: "wrong password" }, hrCookie)).statusCode).toBe(400);
+      expect((await call("POST", "/api/auth/email", { email: OWNER.email, password: "a much better password" }, hrCookie)).statusCode).toBe(409);
+      const own = await call("POST", "/api/auth/email", { email: "Rina@Example.com", password: "a much better password" }, hrCookie);
+      expect(own.json()).toMatchObject({ ok: true, email: "rina@example.com" });
+      expect((await call("POST", "/api/auth/login", { email: "rina@example.com", password: "a much better password" }, "")).statusCode).toBe(200);
+      const fixed = await call("PATCH", `/api/team/${hrId}`, { email: "hr@example.com" });
+      expect(fixed.json()).toMatchObject({ email: "hr@example.com" });
+      expect((await call("PATCH", `/api/team/${hrId}`, { email: "not an email" })).statusCode).toBe(400);
+    });
+
     it("limits what HR can do", async () => {
       expect((await call("GET", "/api/team", undefined, hrCookie)).statusCode).toBe(403);
       expect((await call("PATCH", `/api/devices/${SERIAL}`, { status: "blocked" }, hrCookie)).statusCode).toBe(403);
