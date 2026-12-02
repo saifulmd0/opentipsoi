@@ -1,5 +1,11 @@
 # Changes
 
+## 1.0.1
+
+- Going online: guide rewritten for HTTPS through Caddy on the office MikroTik router (no
+  Cloudflare needed). Two-step sign-in stays optional.
+- Roadmap updated.
+
 ## 1.0.0
 
 First release.

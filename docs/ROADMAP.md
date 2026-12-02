@@ -127,9 +127,10 @@ daily attendance summary to staff, "not in yet" to employees, devices offline.
 ## Phase 6: Operations ✅ (December 2026)
 
 Done: nightly backups with 14 days kept and a restore script, upgrade notes, health check,
-Excel employee import, going online through a Cloudflare Tunnel with HTTPS
-([GOING-ONLINE.md](GOING-ONLINE.md)) and an owner setting that requires two-step sign-in for
-every staff account. Moving off Tipsoi's software: employees come in from Excel or straight
+Excel employee import, going online with HTTPS through Caddy on the office router
+([GOING-ONLINE.md](GOING-ONLINE.md)), optional two-step sign-in (an owner can require it for
+staff), and updates from the web interface with signed downloads, a backup first and automatic
+roll-back ([UPDATING.md](UPDATING.md)). Moving off Tipsoi's software: employees come in from Excel or straight
 from the device, and punch history is read back from the device itself (a P205 keeps up to
 150,000 logs). Later, optional: multi-company hosting.
 
@@ -142,12 +143,9 @@ for this product: Bangladesh flag green as the brand on a cool canvas, red/amber
 for attendance meaning, a bold green "today" band, and the P205's own blue screen for live punches.
 Every staff screen and the employee portal are available in Bangla.
 
-- Put the web interface online (final version, decided December 2026) so staff can use the
-  self-service portal from their phones. Until then it is reachable on the office network only;
-  the current tunnel carries only the device connection. Needs HTTPS, 2FA for staff and rate limits first.
-- TLS guide (Caddy/Traefik) so devices connect over `wss://` if the firmware supports it
-- Backups and restore, upgrades, health checks
-- Data import from Tipsoi's software or Excel
+- Web interface online for staff phones: HTTPS through Caddy on the office MikroTik ✅
+- Backups and restore, upgrades from the web interface, health checks ✅
+- Data import: from the device itself and from Excel ✅
 - Optional later: multi-company hosting
 
 ## Decisions
