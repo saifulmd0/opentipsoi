@@ -1,5 +1,12 @@
 # Changes
 
+## 1.0.2
+
+- MikroTik guide rewritten from a real install (hAP ax³, RouterOS 7.25): three containers,
+  HTTPS through Caddy, devices on the office network, backups and restore.
+- Release notes on the Updates page read as normal paragraphs.
+- Quieter log at start-up.
+
 ## 1.0.1
 
 - Going online: guide rewritten for HTTPS through Caddy on the office MikroTik router (no

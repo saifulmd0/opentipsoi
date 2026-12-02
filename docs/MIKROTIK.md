@@ -2,158 +2,191 @@
 
 One of several ways to install OpenTipsoi; see [DEPLOY.md](DEPLOY.md) for PCs, VPSs and hosting services.
 
-OpenTipsoi runs as two containers on the office router: the app and its PostgreSQL
-database. The Tipsoi devices on the office network connect to it directly, so
-nothing has to be opened to the internet.
+OpenTipsoi runs as three containers on the office router:
 
-> Status: written from MikroTik's container documentation (help.mikrotik.com, April 2026)
-> and tested with the same images in Docker. **Not yet tested on a real MikroTik.**
-> Property names have changed between RouterOS versions; if a command is rejected,
-> type it up to the property and press `?` / Tab to see what your version calls it.
+| Container | Image | Address | What it does |
+|---|---|---|---|
+| `opentipsoi-db` | `postgres:17-alpine` | 172.17.0.3 | The database |
+| `opentipsoi` | `ghcr.io/saifulmd0/opentipsoi:latest` | 172.17.0.2 | The app; Tipsoi devices connect to it |
+| `opentipsoi-caddy` | `caddy:2-alpine` | 172.17.0.4 | HTTPS for the website, with a free certificate it renews itself |
+
+> Tested on a hAP ax³ (arm64, 1 GB RAM) with RouterOS 7.25.2 and a USB SSD, December 2026.
+> Measured memory: database about 65 MB, app about 190 MB, Caddy about 30 MB.
+> Property names change between RouterOS versions; if a command is rejected, check it with
+> `/console/inspect request=child path=container,add` or by typing it in WinBox's terminal with Tab.
 
 ## What you need
 
 | | |
 |---|---|
-| RouterOS | Latest v7 with the `container` package |
+| RouterOS | v7.20 or later with the `container` package (`/system/package/print`) |
 | Processor | arm64, arm (32-bit) or x86. `mipsbe`/`mmips`/`smips` models cannot run containers |
-| RAM | 1 GB recommended. Measured use: app about 110 MB, database about 30 MB |
-| Storage | A USB SSD or NVMe disk. Not the internal flash: the database writes constantly and would wear it out |
-| Physical access | Once, to confirm container mode with the reset button or a power cycle |
+| RAM | 1 GB |
+| Storage | A USB SSD or disk formatted **ext4**. Not the internal flash: it is too small, and the database would wear it out |
+| Public IP and domain | Only for using it from outside the office: a fixed public IP, and a DNS **A record** (e.g. `tipsoi.example.com`) pointing to it. On Cloudflare, set it to "DNS only" |
 
-Check your router:
+Check the router:
 
 ```
 /system/resource/print        # architecture-name, total-memory, version
-/disk/print                   # the USB/NVMe disk name, e.g. usb1
-/system/package/print         # is "container" installed?
-/system/device-mode/print     # container: yes/no
-/disk/print detail            # the USB disk's file system
+/system/device-mode/print     # container: yes ?
+/disk/print detail            # the USB disk (e.g. usb1), fs=ext4
 ```
 
-The container disk must use a Linux file system (ext4). FAT32/exFAT, which most USB
-drives ship with, cannot hold container files. Formatting erases the disk:
+If `container` is `no` in device-mode: `/system/device-mode/update container=yes`, then within
+5 minutes press the reset button briefly or unplug the power. The router restarts with containers on.
+
+To format a new disk (this erases it): `/disk/format-drive usb1 file-system=ext4 label=containers`.
+
+## 1. Where images are kept
+
+Downloads and unpacked images go on the USB disk, not the small internal flash:
 
 ```
-/disk/format-drive usb1 file-system=ext4 label=containers
+/container/config/set layer-dir=usb1/opentipsoi/layers tmpdir=usb1/opentipsoi/tmp
 ```
 
-(Check the exact options with `/disk/format-drive ?` on your version.)
+## 2. Container network
 
-## 1. Build the image files (on a computer with Docker)
-
-```bash
-npm run image:router -- arm64     # or: arm, x86 (match architecture-name)
-```
-
-This creates `router-images/opentipsoi-arm64.tar` and `router-images/postgres-arm64.tar`.
-Upload both to the router's disk (WinBox or WebFig → Files, or `scp`), e.g. into `usb1/`.
-
-## 2. Turn on containers (once, needs someone at the router)
-
-Install the `container` package for your RouterOS version (System → Packages, or
-upload the .npk from MikroTik's "extra packages" download and reboot). Then:
+A small network behind the router. Pick another range if 172.17.0.0/24 is already in use.
 
 ```
-/system/device-mode/update container=yes
-```
-
-Within 5 minutes, press the router's reset button briefly or unplug its power.
-The router reboots with container mode on.
-
-## 3. Container network
-
-Both containers sit on their own small network behind the router. Pick another
-range if 172.17.0.0/24 is already used in your office.
-
-```
-/interface/veth/add name=veth-opentipsoi address=172.17.0.2/24 gateway=172.17.0.1
-/interface/veth/add name=veth-opentipsoi-db address=172.17.0.3/24 gateway=172.17.0.1
 /interface/bridge/add name=containers
 /ip/address/add address=172.17.0.1/24 interface=containers
-/interface/bridge/port add bridge=containers interface=veth-opentipsoi
-/interface/bridge/port add bridge=containers interface=veth-opentipsoi-db
-/ip/firewall/nat/add chain=srcnat action=masquerade src-address=172.17.0.0/24
+/interface/veth/add name=veth-ot-app address=172.17.0.2/24 gateway=172.17.0.1
+/interface/veth/add name=veth-ot-db address=172.17.0.3/24 gateway=172.17.0.1
+/interface/veth/add name=veth-ot-caddy address=172.17.0.4/24 gateway=172.17.0.1
+/interface/bridge/port/add bridge=containers interface=veth-ot-app
+/interface/bridge/port/add bridge=containers interface=veth-ot-db
+/interface/bridge/port/add bridge=containers interface=veth-ot-caddy
 ```
 
-## 4. Settings and storage
-
-Choose two secrets first, for example with `openssl rand -hex 24`:
-a database password and an admin key (the key you sign in with).
-Anyone who can read the router's configuration can read these, so keep router logins tight.
+Port rules. Replace `192.168.88.1` with the router's office address and `WAN Static IP`
+with an address list holding your public IP (or use `dst-address=<public IP>`):
 
 ```
-/container/envs/add list=opentipsoi-db key=POSTGRES_USER value=opentipsoi
-/container/envs/add list=opentipsoi-db key=POSTGRES_PASSWORD value=DB_PASSWORD
-/container/envs/add list=opentipsoi-db key=POSTGRES_DB value=opentipsoi
-/container/envs/add list=opentipsoi-db key=PGDATA value=/var/lib/postgresql/data/pgdata
+# Traffic to the containers keeps its real sender address (needed for sign-in limits).
+# Must come before the router's general masquerade rule.
+/ip/firewall/nat/add chain=srcnat action=accept dst-address=172.17.0.0/24 place-before=0
 
-/container/envs/add list=opentipsoi key=DATABASE_URL value="postgres://opentipsoi:DB_PASSWORD@172.17.0.3:5432/opentipsoi"
-/container/envs/add list=opentipsoi key=ADMIN_API_TOKEN value=ADMIN_KEY
-/container/envs/add list=opentipsoi key=DEFAULT_DEVICE_UTC_OFFSET_MINUTES value=360
+# The website on the public IP, from outside and inside the office: HTTP and HTTPS to Caddy.
+/ip/firewall/nat/add chain=dstnat action=dst-nat protocol=tcp dst-address-list="WAN Static IP" \
+  dst-port=80,443 to-addresses=172.17.0.4
 
-/container/mounts/add list=opentipsoi-db-data src=usb1/opentipsoi/pgdata dst=/var/lib/postgresql/data
+# Tipsoi devices on the office network connect to the router's own address, port 8088.
+/ip/firewall/nat/add chain=dstnat action=dst-nat protocol=tcp dst-address=192.168.88.1 \
+  dst-port=8088 to-addresses=172.17.0.2 to-ports=8088
 ```
 
-## 5. Create and start the containers
+## 3. Settings and storage
+
+Choose a database password (`openssl rand -hex 24`) and a setup key (`openssl rand -hex 32`).
+The setup key is asked for once, to create the owner account, and also encrypts stored email and
+SMS passwords, so keep it safe. Anyone who can read the router's configuration can read
+both, so keep router logins few.
 
 ```
-/container/add file=usb1/postgres-arm64.tar interface=veth-opentipsoi-db root-dir=usb1/opentipsoi/db-root \
-  envlist=opentipsoi-db mountlists=opentipsoi-db-data name=opentipsoi-db start-on-boot=yes logging=yes \
-  cmd="postgres -c shared_buffers=32MB -c max_connections=20 -c work_mem=2MB"
+/container/envs/add list=ot-db key=POSTGRES_USER value=opentipsoi
+/container/envs/add list=ot-db key=POSTGRES_PASSWORD value=DB_PASSWORD
+/container/envs/add list=ot-db key=POSTGRES_DB value=opentipsoi
+/container/envs/add list=ot-db key=PGDATA value=/var/lib/postgresql/data/pgdata
+/container/envs/add list=ot-db key=TZ value=Asia/Dhaka
 
-/container/add file=usb1/opentipsoi-arm64.tar interface=veth-opentipsoi root-dir=usb1/opentipsoi/app-root \
-  envlist=opentipsoi name=opentipsoi start-on-boot=yes logging=yes
+/container/envs/add list=ot-app key=DATABASE_URL value="postgres://opentipsoi:DB_PASSWORD@172.17.0.3:5432/opentipsoi"
+/container/envs/add list=ot-app key=ADMIN_API_TOKEN value=SETUP_KEY
+/container/envs/add list=ot-app key=TRUST_PROXY value=172.17.0.4
+/container/envs/add list=ot-app key=NIGHTLY_BACKUPS value=true
+/container/envs/add list=ot-app key=DEFAULT_DEVICE_UTC_OFFSET_MINUTES value=360
+/container/envs/add list=ot-app key=TZ value=Asia/Dhaka
 
-/container/print              # wait until both show status=stopped (extraction done)
+/container/mounts/add list=ot-db-data src=usb1/opentipsoi/pgdata dst=/var/lib/postgresql/data
+/container/mounts/add list=ot-app-data src=usb1/opentipsoi/data dst=/data
+/container/mounts/add list=ot-caddy-data src=usb1/opentipsoi/caddy dst=/data
+```
+
+`TRUST_PROXY=172.17.0.4` lets only Caddy tell OpenTipsoi a visitor's real address.
+
+## 4. The containers
+
+RouterOS downloads the images itself (`ghcr.io/...` from GitHub, the others from Docker Hub).
+Replace `tipsoi.example.com` with your domain.
+
+```
+/container/add name=opentipsoi-db remote-image=postgres:17-alpine interface=veth-ot-db \
+  root-dir=usb1/opentipsoi/db-root envlists=ot-db mountlists=ot-db-data start-on-boot=yes \
+  logging=yes restart-policy=always dns=172.17.0.1 \
+  cmd="postgres -c shared_buffers=48MB -c max_connections=30 -c work_mem=4MB"
+
+/container/add name=opentipsoi remote-image=ghcr.io/saifulmd0/opentipsoi:latest interface=veth-ot-app \
+  root-dir=usb1/opentipsoi/app-root envlists=ot-app mountlists=ot-app-data start-on-boot=yes \
+  logging=yes restart-policy=always dns=172.17.0.1 memory-max=400M
+
+/container/add name=opentipsoi-caddy remote-image=caddy:2-alpine interface=veth-ot-caddy \
+  root-dir=usb1/opentipsoi/caddy-root mountlists=ot-caddy-data start-on-boot=yes \
+  logging=yes restart-policy=always dns=172.17.0.1 memory-max=150M \
+  cmd="caddy reverse-proxy --from tipsoi.example.com --to 172.17.0.2:3000"
+```
+
+`dns=172.17.0.1` uses the router as the containers' DNS server (needs
+`/ip/dns/set allow-remote-requests=yes`; otherwise use `dns=8.8.8.8`).
+
+Wait until `/container/print` shows all three as stopped (downloaded and unpacked), then:
+
+```
 /container/start opentipsoi-db
 /container/start opentipsoi
+/container/start opentipsoi-caddy
 /log/print where topics~"container"
 ```
 
-## 6. Use it
+Caddy gets the certificate within a minute ("certificate obtained successfully" in the log).
+Without a domain, skip Caddy and the port 80/443 rule; use `http://172.17.0.2:3000` in the office.
 
-- **Admin interface** from a computer on the office network: `http://172.17.0.2:3000`
-- **Tipsoi devices**: in the device's network menu set the server to `ws://172.17.0.2:8088`.
-  The device appears in the interface as waiting for approval.
+## 5. Use it
 
-If office computers cannot reach 172.17.0.2, your firewall's forward chain is
-probably blocking it; allow traffic from the LAN to 172.17.0.0/24.
+- **Website:** `https://tipsoi.example.com` (or `http://172.17.0.2:3000` in the office). The first
+  visit asks for the setup key to create the owner account.
+- **Tipsoi devices:** in the device's network menu set the server to `ws://192.168.88.1:8088`
+  (the router's office address). A new device appears as waiting for approval.
 
-### From outside the office
+## Updates
 
-- **Admin interface**: use a VPN on the same router (WireGuard, or ZeroTier if you already use it)
-  instead of a port forward.
-  The admin interface only has a shared key until user accounts arrive.
-- **Devices at other branches** (only if needed): forward one port to the gateway, set
-  `DEVICE_PATH_SECRET`, and limit each device to its branch's IP in the device settings:
+**Settings → Updates** installs new versions of OpenTipsoi from inside the app, by hand or every
+night by itself, after backing up the database ([UPDATING.md](UPDATING.md)). The container itself
+is not replaced, so none of the steps above have to be repeated.
 
-  ```
-  /ip/firewall/nat/add chain=dstnat action=dst-nat in-interface-list=WAN protocol=tcp \
-    dst-port=8088 to-addresses=172.17.0.2 to-ports=8088
-  ```
+### Updating the image
 
-## Updating
+Only when Settings → Updates says a version "needs a newer container image". The data stays in
+`usb1/opentipsoi/data` and `pgdata`:
 
-Build a new image file, upload it, then remove and re-add the `opentipsoi` container
-(step 5) with the new file. Data lives in the database container and its disk folder,
-so it is kept. Do not delete `usb1/opentipsoi/pgdata`.
+```
+/container/stop opentipsoi
+/container/remove [find name=opentipsoi]
+# then the /container/add for opentipsoi from step 4 again, and:
+/container/start opentipsoi
+```
 
 ## Backups
 
-Until automatic backups exist, take a database dump now and then:
+With `NIGHTLY_BACKUPS=true` the app saves the database every night into
+`usb1/opentipsoi/data/backups` (14 kept), plus one before every update. Download them from
+Settings → Updates → Database backups now and then, and keep them somewhere else.
+
+To restore one (this replaces everything in the database), copy it to
+`usb1/opentipsoi/pgdata/restore.dump` (WinBox Files, or scp), then:
 
 ```
-/container/shell opentipsoi-db
-pg_dump -U opentipsoi opentipsoi > /var/lib/postgresql/data/backup.sql
-exit
+/container/stop opentipsoi
+/container/shell opentipsoi-db cmd="dropdb -U opentipsoi opentipsoi && createdb -U opentipsoi opentipsoi && pg_restore --no-owner -U opentipsoi -d opentipsoi /var/lib/postgresql/data/restore.dump"
+/container/start opentipsoi
+/file/remove [find name="usb1/opentipsoi/pgdata/restore.dump"]
 ```
-
-Then copy `usb1/opentipsoi/pgdata/backup.sql` off the router.
 
 ## Security checklist
 
-- The router's own login page should not be reachable from the internet
-  (IP → Services: limit `www`/`winbox`/`ssh` to the office network or the VPN).
+- The router's own services (WinBox, WebFig, SSH, DNS) should not be open to the internet:
+  keep the default firewall rule "drop all not coming from LAN" **enabled**, and allow only what
+  you need before it (for example SSH from one fixed address).
 - Container mode lets anyone with router admin rights run software on it; keep admin accounts few.
 - Keep RouterOS updated.
