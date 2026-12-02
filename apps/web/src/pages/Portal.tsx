@@ -79,7 +79,7 @@ export function PortalApp() {
       <KeepActiveNavInView />
       <header className="topbar portal-bar no-print">
         <NavLink to="/" className="wordmark" title={status.company.name}>
-          <img src="/favicon.svg" alt="" width="22" height="22" />
+          <img src="/favicon.svg" alt="" width="28" height="28" />
           {status.company.name}
         </NavLink>
         <nav className="nav" aria-label="Main">

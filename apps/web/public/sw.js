@@ -1,7 +1,7 @@
 // OpenTipsoi service worker: makes the app installable and loads the app shell
 // when the network is slow. It never caches /api: attendance, leave and pay
 // are private and must always be fresh.
-const CACHE = "opentipsoi-shell-v1";
+const CACHE = "opentipsoi-shell-v2";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/favicon.svg", "/manifest.webmanifest"])).then(() => self.skipWaiting()));

@@ -169,6 +169,19 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
       expect((await call("GET", "/api/activity", undefined, hrCookie)).statusCode).toBe(403);
     });
 
+    it("sums up the system for Today, showing payroll and the system only to those allowed", async () => {
+      const owner = (await call("GET", "/api/overview")).json();
+      expect(owner.people).toMatchObject({ active: expect.any(Number), notOnDevice: expect.any(Number) });
+      expect(owner.attendance).toHaveProperty("rate");
+      expect(owner.leave).toMatchObject({ pending: expect.any(Number), upcoming: expect.any(Array) });
+      expect(owner.payroll).toMatchObject({ latest: null, lastMonthStatus: "none" });
+      expect(owner.system).toMatchObject({ version: expect.any(String), lastBackupAt: null, emailAlerts: false });
+      const hr = (await call("GET", "/api/overview", undefined, hrCookie)).json();
+      expect(hr.payroll).toBeNull();
+      expect(hr.system).toBeNull();
+      expect((await call("GET", "/api/overview", undefined, "")).statusCode).toBe(401);
+    });
+
     it("keeps at least one active owner and stops self-lockout", async () => {
       const team = (await call("GET", "/api/team")).json() as { id: number; role: string }[];
       const owner = team.find((u) => u.role === "owner")!;

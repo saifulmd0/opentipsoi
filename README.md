@@ -142,5 +142,8 @@ If you run a modified version for others over a network, you must share your cha
 "Tipsoi" is a trademark of its owner. OpenTipsoi is an independent project. It is not
 affiliated with or endorsed by Tipsoi or Inovace Technologies.
 
+The fingerprint in the logo is from [Microsoft Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons)
+(MIT License, Copyright (c) 2020 Microsoft Corporation).
+
 `Resources/` contains the WebSocket SDK protocol document and Python demo that Tipsoi
 provides to device owners, included for reference. They remain the property of their authors.

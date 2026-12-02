@@ -5,6 +5,7 @@ import { useAuth } from "../auth";
 import { usePendingCorrections, useReloadOnPunch, useTimeAgo } from "../components/attendance";
 import { usePendingLeave } from "./Leave";
 import { DeviceStatus, ErrorNotice, useDevices, useTick } from "../components/common";
+import { Glance, useOverview, useOverviewAttention } from "../components/Glance";
 import { Terminal } from "../components/Terminal";
 import { dayKey, dayRange, deviceName, formatDate, formatTime, IN_STATUSES, longDay } from "../format";
 import { useT } from "../i18n";
@@ -23,6 +24,8 @@ export function Today() {
   const { can } = useAuth();
   const pendingCorrections = usePendingCorrections();
   const pendingLeave = usePendingLeave();
+  const overview = useOverview();
+  const overviewAttention = useOverviewAttention(overview);
 
   const loadAttendance = useCallback(() => {
     api<DailyAttendance>(`/api/attendance/day?date=${today}`)
@@ -80,6 +83,7 @@ export function Today() {
   for (const d of pending) attention.push({ key: d.serial, text: t("A new device, {serial}, is asking to connect", { serial: d.serial }), to: `/devices/${encodeURIComponent(d.serial)}`, action: t("Approve") });
   for (const d of approved.filter((x) => !x.online)) attention.push({ key: `off-${d.serial}`, text: t("{name} is offline, last heard {ago}", { name: deviceName(d), ago: timeAgo(d.lastSeenAt, now) }), to: `/devices/${encodeURIComponent(d.serial)}`, action: t("Check") });
   if (counts && counts.missedPunch > 0) attention.push({ key: "missed", text: t(counts.missedPunch === 1 ? "{n} person has a missed punch today" : "{n} people have a missed punch today", { n: counts.missedPunch }), to: "/attendance?status=missed", action: t("See who") });
+  attention.push(...overviewAttention);
 
   const tiles = counts
     ? [
@@ -136,9 +140,10 @@ export function Today() {
         )}
       </section>
       <ErrorNotice message={error ?? devicesError} />
+      {overview && <Glance overview={overview} />}
 
       <div className="today">
-        <Terminal punches={(punches ?? []).slice(0, 8)} dateLabel={formatDate(new Date(now).toISOString())} freshId={freshId} />
+        <Terminal punches={(punches ?? []).slice(0, 6)} dateLabel={formatDate(new Date(now).toISOString())} freshId={freshId} />
 
         <div className="today-side">
           <section className="panel">

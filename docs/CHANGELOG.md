@@ -1,5 +1,17 @@
 # Changes
 
+## 1.2.0
+
+- New logo: a fingerprint on black glass with the red glow of the P205's sensor (browser tab,
+  phone icon, menu, sign-in page and portal).
+- Today: the live punch feed is now drawn as the real Tipsoi Prompt P205 (light bar, cameras,
+  blue screen, touch keypad and fingerprint sensor).
+- Today: new "এক নজরে" (At a glance) strip: staff, this month's attendance, leave, coming
+  holidays, payroll (owners and admins) and system health (owners: version, updates, backups,
+  alerts). "Needs your attention" also lists staff who cannot punch yet, people on a device who
+  are not employees, last month's payroll if it is not final, and a ready update.
+- Guide: Today section and all screenshots updated.
+
 ## 1.1.0
 
 - নির্দেশিকা (Guide): a setup and user guide in easy Bangla, with 36 screenshots, inside the app

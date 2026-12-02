@@ -8,7 +8,7 @@ function Shell({ title, intro, children }: { title: string; intro?: ReactNode; c
     <div className="signin">
       <aside className="signin-brand" aria-hidden="true">
         <div className="wordmark">
-          <img src="/favicon.svg" alt="" width="28" height="28" />
+          <img src="/favicon.svg" alt="" width="36" height="36" />
           OpenTipsoi
         </div>
         <p className="signin-pitch">{t("Attendance, leave and pay, straight from your Tipsoi devices.")}</p>
@@ -21,7 +21,7 @@ function Shell({ title, intro, children }: { title: string; intro?: ReactNode; c
       <div className="signin-box">
         <div className="signin-top">
           <div className="wordmark">
-            <img src="/favicon.svg" alt="" width="28" height="28" />
+            <img src="/favicon.svg" alt="" width="36" height="36" />
             OpenTipsoi
           </div>
           <LangSwitch />

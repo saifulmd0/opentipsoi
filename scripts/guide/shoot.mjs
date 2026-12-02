@@ -1,10 +1,11 @@
 // Screenshots of the demo copy in Bangla, for the guide (apps/web/public/guide/*.jpg).
 // Run seed-demo.mjs first. See scripts/guide/README.md.
 import { readFileSync, mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const BASE = process.env.GUIDE_BASE ?? "http://localhost:3200";
-const OUT = new URL("../../apps/web/public/guide", import.meta.url).pathname;
+const OUT = fileURLToPath(new URL("../../apps/web/public/guide", import.meta.url));
 const CHROME = process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 mkdirSync(OUT, { recursive: true });
 const ids = JSON.parse(readFileSync(new URL("./.state/ids.json", import.meta.url), "utf8"));

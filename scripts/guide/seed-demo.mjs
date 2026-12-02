@@ -2,6 +2,7 @@
 // screenshots. See scripts/guide/README.md. Never point this at real data.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 const BASE = process.env.GUIDE_BASE ?? "http://localhost:3200";
 const KEY = process.env.GUIDE_SETUP_KEY;
 const DB = process.env.GUIDE_DB ?? "opentipsoi_shots";
@@ -106,7 +107,7 @@ for (let day = new Date(Date.UTC(2026, 10, 1)); day <= new Date(Date.UTC(2026, 1
 }
 const sql = `insert into punches (device_id, device_log_id, device_user_id, punched_at, raw_time, verify_mode, attend_status) values\n${rows.join(",\n")}\non conflict do nothing;`;
 writeFileSync(new URL("punches.sql", STATE), sql);
-execFileSync("sh", ["-c", `docker compose exec -T db psql -q -U opentipsoi -d ${DB} < "${new URL("punches.sql", STATE).pathname}"`]);
+execFileSync("sh", ["-c", `docker compose exec -T db psql -q -U opentipsoi -d ${DB} < "${fileURLToPath(new URL("punches.sql", STATE))}"`]);
 console.log("punches:", rows.length);
 
 // Leave: one recorded by staff, one asked for in the portal (waits for the manager).

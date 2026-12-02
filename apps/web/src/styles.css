@@ -37,7 +37,6 @@
   --info-tint: #e6edfb;
 
   /* The P205 screen, for the live feed */
-  --bezel: #1b1e22;
   --lcd: #2446c4;
   --lcd-row: #4f78ec;
   --lcd-ink: #f3f6ff;
@@ -139,13 +138,12 @@ a {
   padding: 0 0.5rem;
   color: #fff;
 }
+/* The logo carries its own dark tile; on dark backgrounds its gold edge marks it out. */
 .sidebar .wordmark img,
 .mobile-bar .wordmark img,
-.topbar .wordmark img {
-  box-sizing: content-box;
-  padding: 4px;
-  border-radius: 8px;
-  background: #e8f3ee;
+.topbar .wordmark img,
+.signin .wordmark img {
+  flex: none;
 }
 .sidebar .company {
   display: block;
@@ -857,43 +855,71 @@ tbody tr.clickable:hover td {
   text-decoration: underline;
 }
 
-/* ---------- The terminal: live punch feed drawn as the P205 screen ---------- */
+/* ---------- The terminal: live punch feed drawn as the Tipsoi Prompt P205 ---------- */
 
+/* Black glass in a thin champagne metal frame, as on the real device. */
 .terminal {
-  background: var(--bezel);
-  border-radius: 26px;
-  padding: 1.25rem 1rem 1.5rem;
+  position: relative;
+  /* Narrow and tall, like the real device. */
+  width: 100%;
+  max-width: 20rem;
+  justify-self: center;
+  padding: 1rem 1.1rem 0.9rem;
+  border-radius: 20px;
+  background:
+    linear-gradient(115deg, rgb(255 255 255 / 0.07) 0%, transparent 32%, transparent 70%, rgb(255 255 255 / 0.035) 100%),
+    linear-gradient(180deg, #17191c 0%, #0b0c0e 100%);
   box-shadow:
-    inset 0 0 0 1px #3a3f45,
-    0 1px 0 #f8f9fa,
-    0 12px 28px -18px rgb(20 24 28 / 0.6);
+    inset 0 0 0 1px #000,
+    0 0 0 3px #cbbda4,
+    0 0 0 4px #988b75,
+    0 18px 30px -18px rgb(20 24 28 / 0.7);
+  color: #f1f1ee;
 }
-.terminal-glare {
-  height: 0.6rem;
-  margin: 0 1.25rem 1rem;
-  border-radius: 999px;
-  background: #7d848b;
-  opacity: 0.55;
+/* The frosted light bar across the top. */
+.p205-light {
+  height: 1.35rem;
+  margin: 0.1rem 0.4rem 0;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #f1f1ee 0%, #d3d4d0 100%);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.25), 0 0 14px rgb(255 255 255 / 0.08);
+}
+/* Two camera lenses under it. */
+.p205-cams {
+  display: flex;
+  justify-content: center;
+  gap: 1.6rem;
+  margin: 0.85rem 0 1.1rem;
+}
+.p205-cams i {
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #3a4048 0%, #121418 55%, #050607 100%);
+  box-shadow: 0 0 0 1px #24272c;
 }
 .lcd {
+  width: 88%;
+  margin: 0 auto;
   background: var(--lcd);
   color: var(--lcd-ink);
-  border-radius: 3px;
-  min-height: 22rem;
+  border-radius: 2px;
+  min-height: 18rem;
   overflow: hidden;
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+  box-shadow: 0 0 0 3px #050607, inset 0 0 0 1px rgb(255 255 255 / 0.1);
 }
 .lcd-title {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 0.5rem 0.75rem;
-  font-weight: 600;
-  border-bottom: 1px solid rgb(255 255 255 / 0.25);
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  font-weight: 650;
+  font-size: var(--step--1);
+  background: #1a2d93;
 }
 .lcd-title span {
   font-weight: 400;
-  font-size: var(--step--1);
   color: var(--lcd-dim);
 }
 .lcd ol {
@@ -904,52 +930,113 @@ tbody tr.clickable:hover td {
 .lcd li {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0 0.75rem;
-  padding: 0.55rem 0.75rem;
-  border-bottom: 1px solid rgb(255 255 255 / 0.16);
+  gap: 0 0.6rem;
+  padding: 0.4rem 0.6rem 0.45rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.55);
+  font-size: var(--step--1);
 }
 .lcd li:first-child {
-  background: var(--lcd-row);
+  background: linear-gradient(180deg, #4aa3f0 0%, #3a8be6 100%);
 }
 .lcd .who {
-  font-weight: 600;
+  font-weight: 650;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .lcd .when {
-  font-weight: 600;
+  font-weight: 650;
 }
 .lcd .how {
   grid-column: 1 / -1;
-  font-size: var(--step--1);
+  font-size: 0.75rem;
   color: var(--lcd-dim);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .lcd li:first-child .how {
   color: var(--lcd-ink);
 }
 .lcd-empty {
-  padding: 3rem 1.25rem;
+  padding: 3rem 1rem;
   text-align: center;
+  font-size: var(--step--1);
   color: var(--lcd-dim);
 }
-.terminal-sensor {
-  width: 3.25rem;
-  height: 2rem;
-  margin: 1.25rem auto 0;
-  border-radius: 10px;
-  background: #2a2e33;
-  box-shadow: inset 0 0 0 1px #464c53;
+/* The touch keypad printed on the glass. */
+.p205-keys {
   display: grid;
-  place-items: center;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.35rem 0;
+  width: 80%;
+  margin: 1.3rem auto 0;
+  text-align: center;
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: #f4f4f1;
 }
-.terminal-sensor::after {
-  content: "";
-  width: 0.35rem;
-  height: 0.35rem;
-  border-radius: 50%;
-  background: #c03a6b;
-  opacity: 0.8;
+.p205-keys span {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.15rem;
+  min-height: 2rem;
+}
+.p205-keys small {
+  font-family: var(--font);
+  font-size: 0.42rem;
+  letter-spacing: 0.04em;
+  color: #9a9c98;
+}
+.p205-keys .word {
+  font-family: var(--font);
+  font-size: 0.62rem;
+  font-weight: 600;
+  padding-top: 0.4rem;
+}
+.p205-keys .ok {
+  grid-column: 2;
+  font-size: 0.8rem;
+}
+.p205-keys .bell {
+  grid-column: 3;
+  position: relative;
+  color: #e8e8e4;
+}
+.p205-keys .bell b {
+  position: absolute;
+  top: 0.62rem;
+  font: 600 0.4rem var(--font);
+}
+/* The brand printed bottom left, and the fingerprint sensor with its red light. */
+.p205-foot {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  margin-top: 0.6rem;
+  min-height: 3.1rem;
+}
+.p205-brand {
+  position: absolute;
+  left: 0.2rem;
+  bottom: 0.05rem;
+  font-family: "Hind Siliguri", var(--font);
+  font-weight: 600;
+  font-size: 0.8rem;
+  color: #b7a27a;
+}
+.p205-sensor {
+  width: 3rem;
+  height: 3.1rem;
+  border-radius: 12px 12px 4px 4px;
+  background:
+    radial-gradient(60% 45% at 50% 62%, rgb(255 40 70 / 0.85) 0%, rgb(160 10 40 / 0.55) 40%, transparent 75%),
+    linear-gradient(180deg, #1e2024 0%, #0a0b0d 100%);
+  box-shadow: inset 0 0 0 1.5px #3b3e44, inset 0 2px 6px rgb(0 0 0 / 0.8);
 }
 
 /* The one orchestrated motion: a new punch drops into the highlighted row. */
@@ -1065,12 +1152,6 @@ tbody tr.clickable:hover td {
     radial-gradient(90% 70% at 100% 100%, rgb(255 255 255 / 0.07), transparent 60%),
     var(--forest);
   color: #fff;
-}
-.signin-brand .wordmark img {
-  box-sizing: content-box;
-  padding: 4px;
-  border-radius: 8px;
-  background: #e8f3ee;
 }
 .signin-pitch {
   font-family: var(--display);
@@ -2361,4 +2442,104 @@ form[hidden] {
     position: static;
     max-height: none;
   }
+}
+
+.ok-text {
+  color: var(--ok);
+}
+
+/* ---------- Today: at a glance ---------- */
+
+/* One surface split by hairlines, not a row of cards: each column is a figure and a few short lines. */
+.glance {
+  margin: -0.75rem 0 2rem;
+}
+.glance-title {
+  font-size: var(--step-0);
+  margin: 0 0 0.6rem;
+  color: var(--ink-2);
+}
+.glance-grid {
+  display: grid;
+  /* Four columns for HR; owners and admins see payroll and the system too, in rows of three. */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.glance-grid[data-count="5"],
+.glance-grid[data-count="6"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.glance-grid[data-count="5"] > article:last-child {
+  grid-column: span 2;
+}
+@media (max-width: 70rem) {
+  .glance-grid[data-count] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .glance-grid[data-count="5"] > article:last-child {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 34rem) {
+  .glance-grid[data-count] {
+    grid-template-columns: 1fr;
+  }
+  .glance-grid[data-count] > article:last-child {
+    grid-column: auto;
+  }
+}
+.glance-grid .warn-text,
+.glance-grid .bad-text {
+  font-weight: 600;
+}
+.glance-grid > article {
+  padding: 1rem 1.25rem 1.1rem;
+  /* Hairlines between columns and rows; the outer border hides the ones at the edges. */
+  box-shadow: -1px 0 0 var(--line-soft), 0 -1px 0 var(--line-soft);
+  min-width: 0;
+}
+.glance-grid h3 {
+  font-size: var(--step--1);
+  font-weight: 650;
+  margin: 0 0 0.35rem;
+}
+.glance-grid h3 a {
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.glance-grid h3 a:hover {
+  color: var(--brand);
+  text-decoration: underline;
+}
+.glance-figure {
+  margin: 0 0 0.5rem;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+.glance-figure strong {
+  font-family: var(--display);
+  font-size: var(--step-2);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+.glance-figure span {
+  color: var(--ink-2);
+  font-size: var(--step--1);
+}
+.glance-grid ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.2rem;
+  font-size: var(--step--1);
+}
+.glance-name {
+  font-weight: 600;
 }

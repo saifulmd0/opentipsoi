@@ -9,6 +9,7 @@ import { bn as bnAttendance } from "./locales/bn-attendance";
 import { bn as bnLeaveSchedules } from "./locales/bn-leave-schedules";
 import { bn as bnPayroll } from "./locales/bn-payroll";
 import { bn as bnPeopleSetup } from "./locales/bn-people-setup";
+import { bnToday } from "./locales/bn-today";
 
 export type Lang = "en" | "bn";
 type Vars = Record<string, string | number>;
@@ -205,7 +206,7 @@ const BN: Record<string, string> = {
 const DICTS: Record<Lang, Record<string, string>> = {
   en: {},
   // The portal's own words win where the same English text is translated twice.
-  bn: { ...bnPeopleSetup, ...bnPayroll, ...bnLeaveSchedules, ...bnAttendance, ...BN },
+  bn: { ...bnToday, ...bnPeopleSetup, ...bnPayroll, ...bnLeaveSchedules, ...bnAttendance, ...BN },
 };
 
 function fill(text: string, vars?: Vars): string {

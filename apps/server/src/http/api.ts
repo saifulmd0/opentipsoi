@@ -17,6 +17,7 @@ import { registerPayroll } from "./routes/payroll.js";
 import { registerPortal } from "./routes/portal.js";
 import { registerNotifications } from "./routes/notifications.js";
 import { registerOrg } from "./routes/org.js";
+import { registerOverview } from "./routes/overview.js";
 import { registerSchedules } from "./routes/schedules.js";
 import { registerTeam } from "./routes/team.js";
 import { registerUpdates } from "./routes/updates.js";
@@ -95,6 +96,7 @@ export function buildApi(ctx: AppContext): FastifyInstance {
     registerPortal(api, ctx);
     registerNotifications(api, ctx);
     registerUpdates(api, ctx);
+    registerOverview(api, ctx);
   });
 
   const webRoot = ctx.webRoot;

@@ -148,7 +148,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
     <div className="app">
       <div className="mobile-bar no-print">
         <NavLink to="/" className="wordmark">
-          <img src="/favicon.svg" alt="" width="22" height="22" />
+          <img src="/favicon.svg" alt="" width="28" height="28" />
           OpenTipsoi
         </NavLink>
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="sidebar">
@@ -158,7 +158,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
       </div>
       <aside id="sidebar" className={`sidebar no-print${open ? " open" : ""}`}>
         <NavLink to="/" className="wordmark" title={status.company.name}>
-          <img src="/favicon.svg" alt="" width="24" height="24" />
+          <img src="/favicon.svg" alt="" width="34" height="34" />
           <span>
             OpenTipsoi
             <span className="company">{status.company.name}</span>
