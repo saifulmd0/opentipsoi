@@ -1,0 +1,20 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+coverage/
+
+# Photos of our own test device; the SDK files in Resources/ are committed.
+Resources/*.jpeg
+Resources/*.jpg
+router-images/
+live-test/
+
+# Database backups contain salaries and personal data: never commit them.
+backups/
+
+# Packed update downloads (npm run release:pack)
+release/

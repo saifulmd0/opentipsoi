@@ -1,0 +1,15 @@
+{
+  "name": "OpenTipsoi",
+  "short_name": "Attendance",
+  "description": "Attendance, leave and payslips",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#e3e6e9",
+  "theme_color": "#1e2328",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}

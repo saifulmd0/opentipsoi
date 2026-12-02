@@ -1,0 +1,14 @@
+# Changes
+
+## 1.0.0
+
+First release.
+
+- Devices: live punches from Tipsoi Prompt terminals, approval, enrolling people from the
+  browser, reading the punches stored on a device, copying fingerprints and faces between devices.
+- People, attendance, rosters, leave, payroll, payslips and the employee portal, in English and Bangla.
+- Email and SMS alerts, two-step sign-in (optional), activity log.
+- Updates from the web interface (Settings → Updates): signed downloads, a database backup
+  before each one, automatic installs at a chosen hour, and going back by itself if a new
+  version cannot start.
+- Runs with Docker on a PC or server, or as containers on a MikroTik router with HTTPS.

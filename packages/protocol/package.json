@@ -1,0 +1,14 @@
+{
+  "name": "@opentipsoi/protocol",
+  "version": "0.1.0",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "description": "Encoder/decoder for the Tipsoi Prompt WebSocket XML protocol",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.1"
+  }
+}

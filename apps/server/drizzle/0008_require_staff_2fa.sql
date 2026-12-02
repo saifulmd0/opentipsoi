@@ -1,0 +1,1 @@
+ALTER TABLE "company_settings" ADD COLUMN "require_staff_two_factor" boolean DEFAULT false NOT NULL;
