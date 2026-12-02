@@ -34,7 +34,7 @@ function fakeGithub(files: Record<string, Buffer | string | object>): typeof fet
     const url = String(input);
     const body = files[url];
     if (body === undefined) return new Response("not found", { status: 404 });
-    const data = Buffer.isBuffer(body) || typeof body === "string" ? body : JSON.stringify(body);
+    const data = Buffer.isBuffer(body) ? new Uint8Array(body) : typeof body === "string" ? body : JSON.stringify(body);
     return new Response(data);
   }) as typeof fetch;
 }
