@@ -1,5 +1,12 @@
 # Changes
 
+## 1.2.1
+
+- Today: the P205 picture now sits at the top left with the Devices box under it; "এক নজরে"
+  is two columns on the right, with "Needs your attention" below it. On a phone, the summary and
+  the attention list come first.
+- Guide: Today section and screenshot updated.
+
 ## 1.2.0
 
 - New logo: a fingerprint on black glass with the red glow of the P205's sensor (browser tab,

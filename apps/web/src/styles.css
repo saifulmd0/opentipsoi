@@ -772,9 +772,11 @@ tbody tr.clickable:hover td {
     font-size: var(--step-2);
   }
 }
+.today-device,
 .today-side {
   display: grid;
   gap: 1.25rem;
+  min-width: 0;
 }
 .panel {
   background: var(--panel);
@@ -2451,9 +2453,6 @@ form[hidden] {
 /* ---------- Today: at a glance ---------- */
 
 /* One surface split by hairlines, not a row of cards: each column is a figure and a few short lines. */
-.glance {
-  margin: -0.75rem 0 2rem;
-}
 .glance-title {
   font-size: var(--step-0);
   margin: 0 0 0.6rem;
@@ -2461,27 +2460,15 @@ form[hidden] {
 }
 .glance-grid {
   display: grid;
-  /* Four columns for HR; owners and admins see payroll and the system too, in rows of three. */
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  /* Two columns beside the device picture; payroll and system add a third row. */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
-.glance-grid[data-count="5"],
-.glance-grid[data-count="6"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 .glance-grid[data-count="5"] > article:last-child {
   grid-column: span 2;
-}
-@media (max-width: 70rem) {
-  .glance-grid[data-count] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .glance-grid[data-count="5"] > article:last-child {
-    grid-column: span 2;
-  }
 }
 @media (max-width: 34rem) {
   .glance-grid[data-count] {

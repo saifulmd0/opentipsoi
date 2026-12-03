@@ -140,12 +140,44 @@ export function Today() {
         )}
       </section>
       <ErrorNotice message={error ?? devicesError} />
-      {overview && <Glance overview={overview} />}
 
       <div className="today">
-        <Terminal punches={(punches ?? []).slice(0, 6)} dateLabel={formatDate(new Date(now).toISOString())} freshId={freshId} />
+        <div className="today-device">
+          <Terminal punches={(punches ?? []).slice(0, 6)} dateLabel={formatDate(new Date(now).toISOString())} freshId={freshId} />
+          <section className="panel">
+            <div className="section-head">
+              <h2>{t("Devices")}</h2>
+              <Link to="/devices" className="small">
+                {t("Manage devices")}
+              </Link>
+            </div>
+            {devices && devices.length === 0 ? (
+              <>
+                <p>{t("No device has connected yet.")}</p>
+                <p className="muted small" style={{ marginTop: "0.5rem" }}>
+                  {serverHint[0]}
+                  <code>ws://{window.location.hostname}:8088</code>
+                  {serverHint[1]}
+                </p>
+              </>
+            ) : (
+              <ul className="device-list">
+                {(devices ?? []).map((d) => (
+                  <li key={d.serial}>
+                    <Link to={`/devices/${encodeURIComponent(d.serial)}`}>{deviceName(d)}</Link>
+                    <DeviceStatus device={d} />
+                    <span className="muted small">{d.name ? d.serial : d.terminalType ?? t("Tipsoi device")}</span>
+                    <span className="muted small">{t("Last heard {ago}", { ago: timeAgo(d.lastSeenAt, now) })}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
 
         <div className="today-side">
+          {overview && <Glance overview={overview} />}
+
           <section className="panel">
             <h2>{t("Needs your attention")}</h2>
             {attention.length === 0 ? (
@@ -181,36 +213,6 @@ export function Today() {
               </ul>
             </section>
           )}
-
-          <section className="panel">
-            <div className="section-head">
-              <h2>{t("Devices")}</h2>
-              <Link to="/devices" className="small">
-                {t("Manage devices")}
-              </Link>
-            </div>
-            {devices && devices.length === 0 ? (
-              <>
-                <p>{t("No device has connected yet.")}</p>
-                <p className="muted small" style={{ marginTop: "0.5rem" }}>
-                  {serverHint[0]}
-                  <code>ws://{window.location.hostname}:8088</code>
-                  {serverHint[1]}
-                </p>
-              </>
-            ) : (
-              <ul className="device-list">
-                {(devices ?? []).map((d) => (
-                  <li key={d.serial}>
-                    <Link to={`/devices/${encodeURIComponent(d.serial)}`}>{deviceName(d)}</Link>
-                    <DeviceStatus device={d} />
-                    <span className="muted small">{d.name ? d.serial : d.terminalType ?? t("Tipsoi device")}</span>
-                    <span className="muted small">{t("Last heard {ago}", { ago: timeAgo(d.lastSeenAt, now) })}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
         </div>
       </div>
     </>
