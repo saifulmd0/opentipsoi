@@ -35,7 +35,7 @@ async function login(email, password) {
 
 // Owner account.
 const status = await api("GET", "/api/auth/status");
-if (status.needsSetup) await api("POST", "/api/auth/setup", { setupKey: KEY, company: "NOGOR", name: "Rashed Karim", email: OWNER.email, password: OWNER.password });
+if (status.needsSetup) await api("POST", "/api/auth/setup", { setupKey: KEY, company: process.env.DEMO_COMPANY ?? "NOGOR", name: "Rashed Karim", email: OWNER.email, password: OWNER.password });
 
 // Device: approve, name, branch.
 const SERIAL = "P20500042";
