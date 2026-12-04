@@ -116,6 +116,17 @@ backups, and one-click updates from Settings, by hand or automatically.
 
 </td>
 </tr>
+<tr>
+<td colspan="2" valign="top">
+
+**Connects to your other software**<br>
+A REST API with an OpenAPI description, signed webhooks and an MCP server. ERPs (ERPNext, Odoo),
+accounting, CRMs, Zapier, n8n and AI assistants such as Claude can read attendance, leave and
+payroll, add employees and handle leave, each with its own key and permissions.
+[API guide](docs/API.md)
+
+</td>
+</tr>
 </table>
 
 ## Screenshots
@@ -172,6 +183,7 @@ Images are built for amd64, arm64 and 32-bit arm (`ghcr.io/saifulmd0/opentipsoi`
 | [docs/MIKROTIK.md](docs/MIKROTIK.md) | Running it in containers on a MikroTik router |
 | [docs/GOING-ONLINE.md](docs/GOING-ONLINE.md) | HTTPS with automatic certificates so staff can use their phones |
 | [docs/UPDATING.md](docs/UPDATING.md) | Updates from Settings → Updates, by hand or automatically |
+| [docs/API.md](docs/API.md) | Connecting ERPs, CRMs, automation tools and AI assistants: REST API, webhooks, MCP |
 | [docs/GUIDE-BN.md](docs/GUIDE-BN.md) | The full user guide in easy Bangla, with screenshots |
 
 ### Connecting a device
@@ -217,6 +229,8 @@ the label) where a password is expected. OpenTipsoi adds:
 - **Roles** for owner, admin, HR and employee. Salaries are hidden from HR unless an owner allows it.
 - **Two-step sign-in** with any authenticator app: off by default, and an owner can require it for staff.
 - An **activity log** of every change. Email and SMS passwords are stored encrypted.
+- **API keys** for other software have their own permissions, are stored only as a hash, and can
+  be revoked at once. Webhooks are signed and never sent to the server itself.
 
 The web interface listens on this computer only unless `API_BIND=0.0.0.0` is set. To put it
 online, follow [docs/GOING-ONLINE.md](docs/GOING-ONLINE.md).
@@ -238,6 +252,7 @@ npm test
 | `apps/server/src/sim` | A simulated P205 for tests and local development |
 | `apps/server/src/attendance` | Attendance worked out from punches (pure, tested) |
 | `apps/server/src/leave`, `src/payroll`, `src/notify` | Leave balances, pay, email and SMS alerts |
+| `apps/server/src/integrations` | The public API, webhooks and MCP server, all made from one list of operations |
 | `apps/web` | The web interface (React): staff screens and the employee portal |
 | `docs/` | Install guides, roadmap, live-device test plan, the Bangla guide |
 

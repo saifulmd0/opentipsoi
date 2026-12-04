@@ -2530,3 +2530,138 @@ form[hidden] {
 .glance-name {
   font-weight: 600;
 }
+
+/* ---------- Integrations ---------- */
+
+.connect-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.875rem;
+}
+.connect-grid h3 {
+  margin: 0 0 0.35rem;
+  font-size: var(--step-0);
+}
+.connect-grid p {
+  margin: 0 0 0.6rem;
+}
+.endpoint {
+  display: block;
+  padding: 0.45rem 0.6rem;
+  border-radius: 6px;
+  background: var(--sunk);
+  border: 1px solid var(--line);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.snippet {
+  margin: 0.6rem 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+}
+.snippet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+.snippet pre,
+pre.payload {
+  margin: 0;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.8rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+pre.payload {
+  max-height: 16rem;
+  overflow: auto;
+  margin-top: 0.35rem;
+  border-radius: 6px;
+  background: var(--sunk);
+  user-select: text;
+}
+.key-made p {
+  margin: 0 0 0.4rem;
+}
+.key-made details {
+  margin: 0.25rem 0 0.5rem;
+}
+.key-made summary,
+.tool-list summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.tool-list {
+  margin-top: 1rem;
+}
+.tool-list ul {
+  columns: 2 16rem;
+  margin: 0.5rem 0 0;
+}
+.scope-picker {
+  border: 0;
+  padding: 0;
+  margin: 1rem 0 0;
+}
+.scope-groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.75rem 1.5rem;
+}
+.scope-groups h4 {
+  margin: 0 0 0.35rem;
+  font-size: 0.85rem;
+  color: var(--ink-3);
+}
+.scope-groups .check {
+  margin-bottom: 0.35rem;
+  align-items: flex-start;
+}
+.hook {
+  margin-bottom: 0.75rem;
+}
+.hook-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.hook-url {
+  overflow-wrap: anywhere;
+  margin: 0.15rem 0;
+}
+.hook-state {
+  text-align: right;
+}
+.hook-actions {
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+.deliveries {
+  margin-top: 0.75rem;
+}
+@media (max-width: 40rem) {
+  .hook-state {
+    text-align: left;
+  }
+}
+.section-head .section-hint {
+  margin: 0.3rem 0 0;
+}
+.scope-groups .check input {
+  flex: none;
+  margin-top: 0.2rem;
+}
+.scope-picker .presets {
+  margin: 0 0 0.75rem;
+}

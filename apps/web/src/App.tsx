@@ -15,6 +15,7 @@ import { EmployeeImport } from "./pages/EmployeeImport";
 import { Punches } from "./pages/Punches";
 import { HolidaysPage, RosterPage, ShiftsPage } from "./pages/Schedules";
 import { Settings } from "./pages/Settings";
+import { IntegrationsPage } from "./pages/Integrations";
 import { ChangePassword, RequireTwoFactor, Setup, SignIn } from "./pages/SignIn";
 import { Today } from "./pages/Today";
 import { PortalApp } from "./pages/Portal";
@@ -72,6 +73,7 @@ function ByRole() {
               <Route path="/devices/:serial" element={<DeviceDetail />} />
               <Route path="/punches" element={<Punches />} />
               <Route path="/settings" element={<Settings />} />
+              <Route path="/integrations" element={<IntegrationsPage />} />
               <Route path="/account" element={<AccountPage />} />
               <Route path="/help" element={<HelpPage />} />
               <Route path="*" element={<p>That page does not exist.</p>} />

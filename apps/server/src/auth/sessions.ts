@@ -16,8 +16,10 @@ export interface AuthUser {
   employeeId?: number | null;
   /** Two-step sign-in is on. */
   twoFactor?: boolean;
-  /** True for the ADMIN_API_TOKEN service key rather than a person. */
+  /** True for the ADMIN_API_TOKEN service key or an integration API key rather than a person. */
   isApiKey?: boolean;
+  /** Integration API keys: the key's id. */
+  apiKeyId?: number;
 }
 
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");

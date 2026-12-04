@@ -32,7 +32,7 @@ const correctionBody = z
 const decisionBody = z.object({ approve: z.boolean(), note: z.string().trim().max(500).optional() }).strict();
 
 /** Counts for one day, used by the daily report and the Today page. */
-function dayCounts(days: DayResult[]) {
+export function dayCounts(days: DayResult[]) {
   const c = { employed: 0, present: 0, late: 0, absent: 0, notInYet: 0, off: 0, workedOff: 0, missedPunch: 0, halfDay: 0, earlyLeave: 0, stillIn: 0, onLeave: 0 };
   for (const d of days) {
     if (d.kind === "not_employed") continue;
@@ -50,6 +50,35 @@ function dayCounts(days: DayResult[]) {
     if (d.status === "leave") c.onLeave++;
   }
   return c;
+}
+
+/** A hand-added punch, as other software sees it. */
+export async function correctionOut(ctx: Pick<AppContext, "db">, id: number) {
+  const [r] = await ctx.db
+    .select({ c: attendanceCorrections, code: employees.code, name: employees.nameEn })
+    .from(attendanceCorrections)
+    .innerJoin(employees, eq(employees.id, attendanceCorrections.employeeId))
+    .where(eq(attendanceCorrections.id, id));
+  if (!r) return null;
+  const c = r.c;
+  return {
+    id: c.id,
+    employee: { id: c.employeeId, code: r.code, name: r.name },
+    at: c.at.toISOString(),
+    reason: c.reason,
+    status: c.status,
+    requested_by: c.requestedByName,
+    requested_at: c.requestedAt.toISOString(),
+    decided_by: c.decidedByName,
+    decided_at: c.decidedAt?.toISOString() ?? null,
+    decision_note: c.decisionNote,
+  };
+}
+
+export async function emitCorrection(ctx: AppContext, type: "correction.created" | "correction.decided", id: number) {
+  if (!ctx.integrations || !(await ctx.integrations.enabled())) return;
+  const row = await correctionOut(ctx, id).catch(() => null);
+  if (row) await ctx.integrations.emit(type, row);
 }
 
 /** Daily attendance, monthly summaries, job cards and hand-added punches. */
@@ -151,6 +180,7 @@ export function registerAttendance(app: FastifyInstance, ctx: AppContext) {
       reason: body.reason,
       status: row!.status,
     });
+    void emitCorrection(ctx, "correction.created", row!.id);
     return row;
   });
 
@@ -171,6 +201,7 @@ export function registerAttendance(app: FastifyInstance, ctx: AppContext) {
       .returning();
     if (!row) throw new HttpError(409, "This request was already decided or removed.", "decided");
     await audit(ctx, user, body.approve ? "correction.approve" : "correction.reject", "correction", id, { note: body.note });
+    void emitCorrection(ctx, "correction.decided", id);
     return row;
   });
 

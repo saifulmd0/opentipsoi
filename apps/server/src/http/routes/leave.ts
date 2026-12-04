@@ -164,6 +164,7 @@ export async function createLeaveRequest(
     days: check.days,
     status: row!.status,
   });
+  void ctx.integrations?.emitLeave(row!.status === "approved" ? "leave.approved" : "leave.requested", row!.id);
   return row!;
 }
 
@@ -280,36 +281,14 @@ export function registerLeave(app: FastifyInstance, ctx: AppContext) {
   app.post("/api/leave/requests/:id/decision", staff, async (req) => {
     const { id } = idParams.parse(req.params);
     const body = decisionBody.parse(req.body);
-    const me = currentUser(req);
-    const [existing] = await db.select().from(leaveRequests).where(eq(leaveRequests.id, id));
-    if (!existing) throw notFound("Leave request");
-    if (existing.status !== "pending") throw new HttpError(409, `This request is already ${existing.status}.`, "decided");
-    if (body.approve) {
-      const [type] = await db.select().from(leaveTypes).where(eq(leaveTypes.id, existing.leaveTypeId));
-      const check = await checkLeaveRequest(db, {
-        employeeId: existing.employeeId,
-        type: type!,
-        from: existing.fromDate,
-        to: existing.toDate,
-        half: existing.halfDay,
-        today: await companyToday(ctx),
-        exceptId: id,
-      });
-      if (check.problems.length) throw new HttpError(400, `It cannot be approved: ${check.problems.join(" ")}`, "leave_refused");
-    }
-    await decide(ctx, me, id, body.approve ? "approved" : "rejected", body.note);
-    void notify(ctx, { type: "leave_decided", requestId: id });
+    await decideLeaveRequest(ctx, currentUser(req), id, body.approve ? "approved" : "rejected", body.note);
     return (await selectRequests(ctx).where(eq(leaveRequests.id, id)))[0];
   });
 
   app.post("/api/leave/requests/:id/cancel", staff, async (req) => {
     const { id } = idParams.parse(req.params);
     const body = cancelBody.parse(req.body);
-    const me = currentUser(req);
-    const [existing] = await db.select().from(leaveRequests).where(eq(leaveRequests.id, id));
-    if (!existing) throw notFound("Leave request");
-    if (existing.status !== "pending" && existing.status !== "approved") throw new HttpError(409, `This request is already ${existing.status}.`, "decided");
-    await decide(ctx, me, id, "cancelled", body.note);
+    await decideLeaveRequest(ctx, currentUser(req), id, "cancelled", body.note);
     return (await selectRequests(ctx).where(eq(leaveRequests.id, id)))[0];
   });
 
@@ -367,12 +346,39 @@ export function registerLeave(app: FastifyInstance, ctx: AppContext) {
   });
 }
 
+/**
+ * HR's decision on a request: approve or reject one that waits, or cancel one that waits
+ * or was approved. Approving checks the balance again. Tells the employee and other software.
+ */
+export async function decideLeaveRequest(ctx: AppContext, me: AuthUser, id: number, status: "approved" | "rejected" | "cancelled", note?: string) {
+  const [existing] = await ctx.db.select().from(leaveRequests).where(eq(leaveRequests.id, id));
+  if (!existing) throw notFound("Leave request");
+  const allowed = status === "cancelled" ? ["pending", "approved"] : ["pending"];
+  if (!allowed.includes(existing.status)) throw new HttpError(409, `This request is already ${existing.status}.`, "decided");
+  if (status === "approved") {
+    const [type] = await ctx.db.select().from(leaveTypes).where(eq(leaveTypes.id, existing.leaveTypeId));
+    const check = await checkLeaveRequest(ctx.db, {
+      employeeId: existing.employeeId,
+      type: type!,
+      from: existing.fromDate,
+      to: existing.toDate,
+      half: existing.halfDay,
+      today: await companyToday(ctx),
+      exceptId: id,
+    });
+    if (check.problems.length) throw new HttpError(400, `It cannot be approved: ${check.problems.join(" ")}`, "leave_refused");
+  }
+  await decide(ctx, me, id, status, note);
+  if (status !== "cancelled") void notify(ctx, { type: "leave_decided", requestId: id });
+}
+
 /** Approve, reject or cancel, recording who did it. */
 export async function decide(ctx: AppContext, me: AuthUser, id: number, status: "approved" | "rejected" | "cancelled", note?: string) {
   await ctx.db
     .update(leaveRequests)
     .set({ status, decidedBy: me.isApiKey ? null : me.id, decidedByName: me.name, decidedAt: new Date(), decisionNote: note || null })
     .where(eq(leaveRequests.id, id));
+  void ctx.integrations?.emitLeave(status === "approved" ? "leave.approved" : status === "rejected" ? "leave.rejected" : "leave.cancelled", id);
   await audit(ctx, me, `leave.${status === "approved" ? "approve" : status === "rejected" ? "reject" : "cancel"}`, "leave_request", id, note ? { note } : undefined);
 }
 

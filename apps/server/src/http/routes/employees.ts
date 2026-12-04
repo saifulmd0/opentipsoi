@@ -28,7 +28,7 @@ const isoDate = z
   .nullable()
   .optional();
 
-const employeeFields = {
+export const employeeFields = {
   code: z.string().trim().min(1, "Enter an employee number.").max(40),
   deviceUserId: z
     .string()
@@ -97,8 +97,8 @@ const profileColumns = {
   walletProvider: employees.walletProvider,
   walletNumber: employees.walletNumber,
 };
-const createBody = z.object(employeeFields).strict();
-const patchBody = z.object(employeeFields).partial().strict();
+export const createBody = z.object(employeeFields).strict();
+export const patchBody = z.object(employeeFields).partial().strict();
 
 const listQuery = z.object({
   search: z.string().trim().max(100).optional(),
@@ -121,6 +121,19 @@ const bulkBody = z.object({ rows: z.array(bulkRow).min(1).max(5000), dryRun: z.b
 
 const pushBody = z.object({ serials: z.array(z.string().min(1).max(64)).max(50).optional() }).strict();
 const importBody = z.object({ serial: z.string().min(1).max(64) }).strict();
+
+/** A line manager must exist, not be the person, and not make a loop (A → B → A). */
+export async function checkManager(db: Database, id: number | null, managerId: number | null | undefined) {
+  if (!managerId) return;
+  if (managerId === id) throw new HttpError(400, "Someone cannot be their own line manager.");
+  let next: number | null = managerId;
+  for (let i = 0; next && i < 50; i++) {
+    if (next === id) throw new HttpError(400, "That would make a loop of line managers.");
+    const [m] = await db.select({ managerId: employees.managerId }).from(employees).where(eq(employees.id, next));
+    if (!m && next === managerId) throw new HttpError(400, "The line manager does not exist.");
+    next = m?.managerId ?? null;
+  }
+}
 
 /** Devices show at most 24 characters and no Bangla, so they get a trimmed English name. */
 export const deviceName = (nameEn: string) => nameEn.normalize("NFKC").replace(/[^\x20-\x7E]/g, "").trim().slice(0, 24) || "Employee";
@@ -255,6 +268,7 @@ export function registerEmployees(app: FastifyInstance, ctx: AppContext) {
     const body = createBody.parse(req.body);
     const [row] = await db.insert(employees).values(body).returning({ id: employees.id });
     await audit(ctx, currentUser(req), "employee.create", "employee", row!.id, { code: body.code, nameEn: body.nameEn });
+    void ctx.integrations?.emitEmployee("employee.created", row!.id);
     return row;
   });
 
@@ -262,16 +276,7 @@ export function registerEmployees(app: FastifyInstance, ctx: AppContext) {
     const { id } = idParams.parse(req.params);
     const body = patchBody.parse(req.body);
     if (body.status === "active") body.leftOn = null;
-    if (body.managerId === id) throw new HttpError(400, "Someone cannot be their own line manager.");
-    if (body.managerId) {
-      // Walk up the chain so A → B → A cannot happen.
-      let next: number | null = body.managerId;
-      for (let i = 0; next && i < 50; i++) {
-        if (next === id) throw new HttpError(400, "That would make a loop of line managers.");
-        const [m] = await db.select({ managerId: employees.managerId }).from(employees).where(eq(employees.id, next));
-        next = m?.managerId ?? null;
-      }
-    }
+    await checkManager(db, id, body.managerId);
     const [row] = await db
       .update(employees)
       .set({ ...body, updatedAt: new Date() })
@@ -279,6 +284,7 @@ export function registerEmployees(app: FastifyInstance, ctx: AppContext) {
       .returning({ id: employees.id });
     if (!row) throw notFound("Employee");
     await audit(ctx, currentUser(req), "employee.update", "employee", id, body);
+    void ctx.integrations?.emitEmployee("employee.updated", id);
     return row;
   });
 
@@ -376,7 +382,8 @@ export function registerEmployees(app: FastifyInstance, ctx: AppContext) {
         nameEn: u.name.trim() || `Device user ${u.userId}`,
         branchId: device.branchId,
       }));
-    if (toCreate.length > 0) await db.insert(employees).values(toCreate);
+    const made = toCreate.length > 0 ? await db.insert(employees).values(toCreate).returning({ id: employees.id }) : [];
+    for (const m of made) void ctx.integrations?.emitEmployee("employee.created", m.id);
     await audit(ctx, currentUser(req), "employee.import", "device", serial, { created: toCreate.length });
     return { created: toCreate.length };
   });
@@ -442,6 +449,7 @@ export function registerEmployees(app: FastifyInstance, ctx: AppContext) {
     };
     if (body.dryRun || problems.length) return { ...summary, saved: false };
 
+    const changed: { id: number; created: boolean }[] = [];
     await db.transaction(async (tx) => {
       const ids: Record<"branches" | "departments" | "designations", Map<string, number>> = {
         branches: new Map(org.branches.map((o) => [o.name.toLowerCase(), o.id])),
@@ -460,11 +468,17 @@ export function registerEmployees(app: FastifyInstance, ctx: AppContext) {
         if (plan.names.branch) values.branchId = ids.branches.get(plan.names.branch.toLowerCase());
         if (plan.names.department) values.departmentId = ids.departments.get(plan.names.department.toLowerCase());
         if (plan.names.designation) values.designationId = ids.designations.get(plan.names.designation.toLowerCase());
-        if (plan.id === null) await tx.insert(employees).values(values as typeof employees.$inferInsert);
-        else await tx.update(employees).set({ ...values, updatedAt: new Date() }).where(eq(employees.id, plan.id));
+        if (plan.id === null) {
+          const [made] = await tx.insert(employees).values(values as typeof employees.$inferInsert).returning({ id: employees.id });
+          changed.push({ id: made!.id, created: true });
+        } else {
+          await tx.update(employees).set({ ...values, updatedAt: new Date() }).where(eq(employees.id, plan.id));
+          changed.push({ id: plan.id, created: false });
+        }
       }
     });
     await audit(ctx, currentUser(req), "employee.bulk", "employee", null, { created: summary.created, updated: summary.updated });
+    for (const c of changed) void ctx.integrations?.emitEmployee(c.created ? "employee.created" : "employee.updated", c.id);
     return { ...summary, saved: true };
   });
 }

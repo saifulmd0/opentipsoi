@@ -6,6 +6,7 @@ import { PgDeviceStore } from "./db/pg-store.js";
 import { DeviceGateway } from "./devices/gateway.js";
 import { buildApi } from "./http/api.js";
 import { LiveEvents, wireLiveEvents } from "./live.js";
+import { Integrations } from "./integrations/service.js";
 import { startNotifier } from "./notify/service.js";
 import { DEFAULT_UPDATE_REPO } from "./updates/key.js";
 import { RESTART_EXIT_CODE } from "./updates/restart.js";
@@ -40,6 +41,9 @@ if (config.DEVICE_PORT > 0) await gateway.listen(config.DEVICE_PORT, config.DEVI
 const live = new LiveEvents();
 wireLiveEvents(gateway, store, live, logger);
 
+const integrations = new Integrations({ db, logger: logger.child({ component: "integrations" }), secret: config.ADMIN_API_TOKEN });
+integrations.wireGateway(gateway);
+
 const underLauncher = process.env.OPENTIPSOI_LAUNCHER === "1";
 const updater = new Updater({
   db,
@@ -67,6 +71,7 @@ const api = buildApi({
   enableRawCommands: config.ENABLE_RAW_COMMANDS,
   trustProxy: config.TRUST_PROXY,
   updater,
+  integrations,
 });
 const stopNotifier = startNotifier({ db, logger, adminToken: config.ADMIN_API_TOKEN, gateway });
 const sessionCleanup = setInterval(() => void purgeExpiredSessions(db).catch(() => undefined), 3_600_000);
@@ -74,6 +79,7 @@ sessionCleanup.unref();
 gateway.attach(api.server, config.DEVICE_PATH);
 await api.listen({ port: config.API_PORT, host: config.API_HOST });
 updater.startSchedule();
+integrations.start();
 // Tell the container's launcher that this version started properly.
 process.send?.({ type: "ready", version: APP_VERSION });
 logger.info({ version: APP_VERSION }, "OpenTipsoi started");
@@ -97,6 +103,7 @@ async function shutdown(signal: string, exitCode = 0) {
   stopping = true;
   logger.info({ signal }, "shutting down");
   updater.stopSchedule();
+  integrations.stop();
   stopNotifier();
   await api.close();
   await gateway.close();

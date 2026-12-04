@@ -11,6 +11,8 @@ import { LiveEvents, wireLiveEvents } from "../src/live.js";
 import { codeAt, currentStep } from "../src/auth/totp.js";
 import { runScheduledAlerts, transport } from "../src/notify/service.js";
 import { P205Simulator } from "../src/sim/p205-simulator.js";
+import { Integrations, signWebhook } from "../src/integrations/service.js";
+import { createServer, type IncomingHttpHeaders, type Server } from "node:http";
 import { databaseAvailable, freshDatabase } from "./helpers/testdb.js";
 
 const available = await databaseAvailable();
@@ -25,6 +27,7 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
   let sim: P205Simulator;
   let ownerCookie = "";
   let db: Database;
+  let integrations: Integrations;
 
   beforeAll(async () => {
     const fresh = await freshDatabase();
@@ -37,7 +40,9 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
     gateway = new DeviceGateway({ store, logger, autoApprove: true, idleTimeoutMs: 60_000, defaultUtcOffsetMinutes: 360 });
     const { port } = await gateway.listen(0, "127.0.0.1");
     wireLiveEvents(gateway, store, live, logger);
-    app = buildApi({ db, gateway, store, live, logger, adminToken: SETUP_KEY });
+    integrations = new Integrations({ db, logger, secret: SETUP_KEY, allowLoopback: true });
+    integrations.wireGateway(gateway);
+    app = buildApi({ db, gateway, store, live, logger, adminToken: SETUP_KEY, integrations });
     await app.ready();
     sim = new P205Simulator({
       url: `ws://127.0.0.1:${port}`,
@@ -824,6 +829,181 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
         expect((await call("POST", "/api/auth/2fa/disable", { password: "wrong" })).statusCode).toBe(400);
         expect((await call("POST", "/api/auth/2fa/disable", { password: OWNER.password })).statusCode).toBe(200);
       });
+    });
+  });
+
+  describe("integrations: API keys, REST, webhooks and MCP", () => {
+    let key = "";
+    let keyId = 0;
+    let receiver: Server;
+    let receiverUrl = "";
+    let answer = 200;
+    const received: { headers: IncomingHttpHeaders; body: string }[] = [];
+    /** Staff routes as the service key. */
+    const admin = (method: string, url: string, body?: unknown) =>
+      app.inject({ method: method as "GET", url, payload: body as object, headers: { authorization: `Bearer ${SETUP_KEY}` } });
+    const v1 = (method: string, url: string, body?: unknown, token = key) =>
+      app.inject({ method: method as "GET", url, payload: body as object, headers: token ? { authorization: `Bearer ${token}` } : {} });
+    const mcp = (message: unknown, headers: Record<string, string> = {}) =>
+      app.inject({ method: "POST", url: "/mcp", payload: message as object, headers: { authorization: `Bearer ${key}`, accept: "application/json, text/event-stream", ...headers } });
+
+    beforeAll(async () => {
+      receiver = createServer((req, res) => {
+        let body = "";
+        req.on("data", (c) => (body += c));
+        req.on("end", () => {
+          received.push({ headers: req.headers, body });
+          res.statusCode = answer;
+          res.end(answer === 200 ? "thanks" : "broken");
+        });
+      });
+      await new Promise<void>((r) => receiver.listen(0, "127.0.0.1", r));
+      receiverUrl = `http://127.0.0.1:${(receiver.address() as { port: number }).port}/hook`;
+    });
+    afterAll(() => new Promise<void>((r) => receiver.close(() => r())));
+
+    it("makes a key that is shown once and stored only as a hash", async () => {
+      const res = await admin("POST", "/api/integrations/keys", { name: "ERP", scopes: ["employees:read", "employees:write", "attendance:read", "leave:read", "leave:write"] });
+      expect(res.statusCode).toBe(200);
+      key = res.json().key;
+      keyId = res.json().id;
+      expect(key).toMatch(/^otk_[A-Za-z0-9_-]{43}$/);
+      const [listed] = (await admin("GET", "/api/integrations/keys")).json();
+      expect(listed).toMatchObject({ name: "ERP", prefix: key.slice(0, 12), revokedAt: null });
+      expect(JSON.stringify(listed)).not.toContain(key);
+      expect((await admin("POST", "/api/integrations/keys", { name: "x", scopes: ["everything"] })).statusCode).toBe(400);
+    });
+
+    it("needs a valid key, and keeps to its permissions", async () => {
+      expect((await v1("GET", "/api/v1", undefined, "")).json()).toMatchObject({ code: "no_key" });
+      expect((await v1("GET", "/api/v1", undefined, "otk_nope")).statusCode).toBe(401);
+      const info = await v1("GET", "/api/v1");
+      expect(info.json()).toMatchObject({ api_version: "v1", key: { name: "API key: ERP", scopes: expect.arrayContaining(["leave:write"]) } });
+      expect(info.headers["x-ratelimit-limit"]).toBe("600");
+      expect((await v1("GET", "/api/v1/payroll/runs")).json()).toMatchObject({ code: "missing_scope" });
+      expect((await v1("GET", "/api/v1/devices")).statusCode).toBe(403);
+      // An integration key is not a staff sign-in.
+      expect((await v1("GET", "/api/employees")).statusCode).toBe(401);
+      const spec = (await v1("GET", "/api/v1/openapi.json", undefined, "")).json();
+      expect(spec.openapi).toBe("3.1.0");
+      expect(spec.paths["/api/v1/employees/{id}"].patch.operationId).toBe("update_employee");
+      expect(Object.keys(spec.webhooks)).toContain("punch.created");
+    });
+
+    it("sends signed webhooks the Standard Webhooks way", async () => {
+      const made = await admin("POST", "/api/integrations/webhooks", { name: "ERP", url: receiverUrl, events: ["employee.created", "employee.updated", "leave.requested", "leave.approved"] });
+      expect(made.statusCode).toBe(200);
+      const { id: hookId, secret } = made.json();
+      expect(secret).toMatch(/^whsec_/);
+      expect((await admin("POST", "/api/integrations/webhooks", { name: "x", url: "http://localhost:1/x", events: ["*"] })).statusCode).toBe(200); // tests allow loopback
+      expect((await admin("POST", "/api/integrations/webhooks", { name: "x", url: "ftp://example.com", events: ["*"] })).statusCode).toBe(400);
+      const others = (await admin("GET", "/api/integrations/webhooks")).json().filter((w: { id: number }) => w.id !== hookId);
+      for (const w of others) await admin("DELETE", `/api/integrations/webhooks/${w.id}`);
+
+      const created = await v1("POST", "/api/v1/employees", { code: "API-001", name: "Nasima Akter", name_bn: "নাসিমা আক্তার", department: "Engineering", device_user_id: "0901" });
+      expect(created.statusCode).toBe(201);
+      expect(created.json()).toMatchObject({ code: "API-001", device_user_id: "901", department: { name: "Engineering" } });
+      expect(created.json().payment).toBeUndefined();
+      await new Promise((r) => setTimeout(r, 100));
+      await integrations.runDue();
+      const hit = received.find((r) => r.body.includes("API-001"))!;
+      expect(hit).toBeTruthy();
+      const body = JSON.parse(hit.body);
+      expect(body).toMatchObject({ type: "employee.created", data: { code: "API-001", name: "Nasima Akter" } });
+      expect(hit.headers["webhook-id"]).toBe(body.id);
+      const ts = Number(hit.headers["webhook-timestamp"]);
+      expect(Math.abs(ts - Date.now() / 1000)).toBeLessThan(60);
+      expect(hit.headers["webhook-signature"]).toBe(signWebhook(secret, body.id, ts, hit.body));
+
+      // The test button, and a receiver that fails: tried again later.
+      expect((await admin("POST", `/api/integrations/webhooks/${hookId}/test`)).json()).toMatchObject({ status: "delivered", responseStatus: 200 });
+      answer = 500;
+      await v1("PUT", "/api/v1/employees/by-code/API-001", { phone: "01711000000" });
+      await new Promise((r) => setTimeout(r, 100));
+      await integrations.runDue();
+      const [latest] = (await admin("GET", `/api/integrations/webhooks/${hookId}/deliveries`)).json();
+      expect(latest).toMatchObject({ type: "employee.updated", status: "pending", attempts: 1, responseStatus: 500, error: "The receiver answered 500." });
+      answer = 200;
+      await admin("POST", `/api/integrations/deliveries/${latest.id}/resend`);
+      await integrations.runDue();
+      const [again] = (await admin("GET", `/api/integrations/webhooks/${hookId}/deliveries`)).json();
+      expect(again).toMatchObject({ status: "delivered", attempts: 1 });
+    });
+
+    it("adds, finds and changes employees, and pages through them", async () => {
+      expect((await v1("POST", "/api/v1/employees", { code: "API-002", name: "X", branch: "Nowhere" })).json()).toMatchObject({ code: "unknown_branch" });
+      expect((await v1("POST", "/api/v1/employees", { code: "API-002", name: "X", bank_account_no: "123" })).statusCode).toBe(403);
+      expect((await v1("POST", "/api/v1/employees", { name: "No code" })).statusCode).toBe(400);
+      const upsert = await v1("PUT", "/api/v1/employees/by-code/API-002", { name: "Shapla Begum" });
+      expect(upsert.json()).toMatchObject({ code: "API-002", name: "Shapla Begum" });
+      const byCode = (await v1("GET", "/api/v1/employees/by-code/API-001")).json();
+      expect(byCode).toMatchObject({ phone: "01711000000", name_bn: "নাসিমা আক্তার" });
+      const first = (await v1("GET", "/api/v1/employees?limit=1&status=all")).json();
+      expect(first.data).toHaveLength(1);
+      const second = (await v1("GET", `/api/v1/employees?limit=1&status=all&cursor=${first.next_cursor}`)).json();
+      expect(second.data[0].id).toBeGreaterThan(first.data[0].id);
+      expect((await v1("GET", "/api/v1/employees?search=shapla")).json().data.map((e: { code: string }) => e.code)).toEqual(["API-002"]);
+      const recent = (await v1("GET", `/api/v1/employees?status=all&updated_since=${encodeURIComponent(new Date(Date.now() - 60_000).toISOString())}`)).json();
+      expect(recent.data.map((e: { code: string }) => e.code)).toEqual(expect.arrayContaining(["API-001", "API-002"]));
+    });
+
+    it("asks for and decides leave, with the balance checked", async () => {
+      const emp = (await v1("GET", "/api/v1/employees/by-code/API-001")).json();
+      const types = (await v1("GET", "/api/v1/leave/types")).json();
+      const cl = types.find((t: { code: string }) => t.code === "CL");
+      const check = (await v1("POST", "/api/v1/leave/check", { employee_id: emp.id, leave_type_id: cl.id, from: "2026-12-20", to: "2026-12-21" })).json();
+      expect(check).toMatchObject({ allowed: true, days: 2 });
+      const asked = await v1("POST", "/api/v1/leave/requests", { employee_id: emp.id, leave_type_id: cl.id, from: "2026-12-20", to: "2026-12-21", reason: "Wedding" });
+      expect(asked.statusCode).toBe(201);
+      expect(asked.json()).toMatchObject({ status: "pending", days: 2, leave_type: { code: "CL" }, requested_by: "API key: ERP" });
+      const decided = await v1("POST", `/api/v1/leave/requests/${asked.json().id}/decision`, { decision: "approve", note: "OK" });
+      expect(decided.json()).toMatchObject({ status: "approved", decided_by: "API key: ERP", decision_note: "OK" });
+      expect((await v1("POST", `/api/v1/leave/requests/${asked.json().id}/decision`, { decision: "reject" })).statusCode).toBe(409);
+      const balances = (await v1("GET", `/api/v1/leave/balances?employee_id=${emp.id}&year=2026`)).json();
+      expect(balances.data[0].balances.find((b: { leave_type: { code: string } }) => b.leave_type.code === "CL")).toMatchObject({ used: 2 });
+      await integrations.runDue();
+      const types2 = received.map((r) => JSON.parse(r.body).type);
+      expect(types2).toEqual(expect.arrayContaining(["leave.requested", "leave.approved"]));
+      const log = (await admin("GET", "/api/activity?limit=5")).json();
+      expect(JSON.stringify(log)).toContain("API key: ERP");
+    });
+
+    it("keeps an event feed for programs that poll", async () => {
+      const all = (await v1("GET", "/api/v1/events?limit=500")).json();
+      const kinds = all.data.map((e: { type: string }) => e.type);
+      expect(kinds).toEqual(expect.arrayContaining(["employee.created", "employee.updated", "leave.requested", "leave.approved"]));
+      expect(kinds).not.toContain("webhook.test");
+      const onlyLeave = (await v1("GET", "/api/v1/events?types=leave.approved")).json();
+      expect(onlyLeave.data.every((e: { type: string }) => e.type === "leave.approved")).toBe(true);
+      expect((await v1("GET", "/api/v1/events?types=nonsense")).statusCode).toBe(400);
+      const last = all.data[all.data.length - 1].id.replace("evt_", "");
+      expect((await v1("GET", `/api/v1/events?cursor=${last}`)).json().data).toEqual([]);
+    });
+
+    it("serves the same tools to AI agents over MCP", async () => {
+      const init = (await mcp({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } } })).json();
+      expect(init.result).toMatchObject({ protocolVersion: "2025-06-18", serverInfo: { name: "opentipsoi" }, capabilities: { tools: {} } });
+      expect((await mcp({ jsonrpc: "2.0", method: "notifications/initialized" })).statusCode).toBe(202);
+      const tools = (await mcp({ jsonrpc: "2.0", id: 2, method: "tools/list" })).json().result.tools;
+      const names = tools.map((t: { name: string }) => t.name);
+      expect(names).toEqual(expect.arrayContaining(["get_today_overview", "list_employees", "request_leave"]));
+      expect(names).not.toContain("get_payslips"); // no payroll:read
+      expect(names).not.toContain("upsert_employee_by_code"); // REST only
+      expect(tools.find((t: { name: string }) => t.name === "list_employees").inputSchema).toMatchObject({ type: "object", properties: { search: { type: "string" } } });
+      const found = (await mcp({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "list_employees", arguments: { search: "nasima" } } })).json();
+      expect(found.result.structuredContent.data[0]).toMatchObject({ code: "API-001" });
+      const bad = (await mcp({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "get_daily_attendance", arguments: { from: "2026-01-01", to: "2026-03-01" } } })).json();
+      expect(bad.result).toMatchObject({ isError: true, content: [{ text: "Ask for at most 31 days at a time." }] });
+      expect((await mcp({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "get_payslips", arguments: { month: "2026-11" } } })).json().result.isError).toBe(true);
+      expect((await mcp({ jsonrpc: "2.0", id: 6, method: "nope" })).json().error.code).toBe(-32601);
+      expect((await mcp({ jsonrpc: "2.0", id: 7, method: "ping" }, { origin: "https://evil.example" })).statusCode).toBe(403);
+      expect((await app.inject({ method: "GET", url: "/mcp", headers: { authorization: `Bearer ${key}` } })).statusCode).toBe(405);
+    });
+
+    it("stops a revoked key at once", async () => {
+      expect((await admin("DELETE", `/api/integrations/keys/${keyId}`)).statusCode).toBe(200);
+      expect((await v1("GET", "/api/v1")).json()).toMatchObject({ code: "invalid_key" });
+      expect((await mcp({ jsonrpc: "2.0", id: 1, method: "ping" })).statusCode).toBe(401);
     });
   });
 });

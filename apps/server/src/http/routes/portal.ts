@@ -145,6 +145,7 @@ export function registerPortal(app: FastifyInstance, ctx: AppContext) {
     const set = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, empty(v)]));
     await db.update(employees).set({ ...set, updatedAt: new Date() }).where(eq(employees.id, id));
     await audit(ctx, currentUser(req), "portal.profile", "employee", id, body);
+    void ctx.integrations?.emitEmployee("employee.updated", id);
     return { ok: true };
   });
 
@@ -210,6 +211,7 @@ export function registerPortal(app: FastifyInstance, ctx: AppContext) {
       .set({ status: "cancelled", decidedBy: me.id, decidedByName: me.name, decidedAt: new Date(), decisionNote: "Withdrawn" })
       .where(eq(leaveRequests.id, requestId));
     await audit(ctx, me, "leave.withdraw", "leave_request", requestId);
+    void ctx.integrations?.emitLeave("leave.cancelled", requestId);
     return { ok: true };
   });
 
@@ -285,6 +287,7 @@ export function registerPortal(app: FastifyInstance, ctx: AppContext) {
     }
     await audit(ctx, me, body.approve ? "leave.manager_approve" : "leave.manager_reject", "leave_request", requestId, body.note ? { note: body.note } : undefined);
     void notify(ctx, { type: body.approve ? "leave_manager_approved" : "leave_decided", requestId });
+    if (!body.approve) void ctx.integrations?.emitLeave("leave.rejected", requestId);
     return (await selectRequests(ctx).where(eq(leaveRequests.id, requestId)))[0];
   });
 

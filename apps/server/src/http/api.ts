@@ -13,6 +13,9 @@ import { registerEmployees } from "./routes/employees.js";
 import { registerAttendance } from "./routes/attendance.js";
 import { registerLeave } from "./routes/leave.js";
 import { registerFiles } from "./routes/files.js";
+import { registerIntegrations } from "./routes/integrations.js";
+import { registerIntegrationApi } from "../integrations/api.js";
+import { Integrations } from "../integrations/service.js";
 import { registerPayroll } from "./routes/payroll.js";
 import { registerPortal } from "./routes/portal.js";
 import { registerNotifications } from "./routes/notifications.js";
@@ -49,6 +52,7 @@ function postgresError(err: unknown): { code?: string; constraint_name?: string;
 /** The HTTP API and the web interface. */
 export function buildApi(ctx: AppContext): FastifyInstance {
   const logger: FastifyBaseLogger = ctx.logger.child({ component: "api" });
+  ctx.integrations ??= new Integrations({ db: ctx.db, logger: ctx.logger, secret: ctx.adminToken });
   // Live-event streams stay open forever; close them instead of waiting on shutdown.
   const app = Fastify({ loggerInstance: logger, forceCloseConnections: true, trustProxy: ctx.trustProxy ?? false });
   app.register(fastifyCookie);
@@ -97,7 +101,10 @@ export function buildApi(ctx: AppContext): FastifyInstance {
     registerNotifications(api, ctx);
     registerUpdates(api, ctx);
     registerOverview(api, ctx);
+    registerIntegrations(api, ctx);
   });
+  // For other software: its own API-key sign-in, separate from staff sessions.
+  app.register(async (v1) => registerIntegrationApi(v1, ctx));
 
   const webRoot = ctx.webRoot;
   if (webRoot && existsSync(path.join(webRoot, "index.html"))) {

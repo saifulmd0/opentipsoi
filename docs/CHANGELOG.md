@@ -1,5 +1,25 @@
 # Changes
 
+## 1.3.0
+
+- **Integrations** (left menu, owners and admins): connect ERPs, accounting software, CRMs,
+  automation tools and AI assistants. See [API.md](API.md).
+- **API keys** with permissions (employees, attendance, leave, payroll, devices), shown once and
+  stored as a hash. Last use is recorded, and a revoked key stops at once.
+- **REST API** at `/api/v1`, with an OpenAPI 3.1 description at `/api/v1/openapi.json`.
+  - Employees: list, search, sync by `updated_since`, and add or change by employee number.
+  - Punches with a cursor, so nothing is missed or copied twice.
+  - Daily and monthly attendance, and today at a glance.
+  - Leave: types, requests, balances, asking for leave and decisions.
+  - Payroll months and payslips, devices, and missed punches.
+- **Webhooks** for punches, employees, leave, missed punches, payroll and devices.
+  - Signed the Standard Webhooks way.
+  - Tried again for about three days, with a delivery log, **Send test** and **Send again**.
+  - The same events can be read from `/api/v1/events` by software that cannot receive calls.
+- **MCP server** at `/mcp`, so AI assistants (Claude Code, Cursor, Claude Desktop) can answer
+  questions such as "who is late today?" and help with leave, using the key's permissions.
+- Guide: new Bangla section on integrations.
+
 ## 1.2.1
 
 - Today: the P205 picture now sits at the top left with the Devices box under it; "এক নজরে"

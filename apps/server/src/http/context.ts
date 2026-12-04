@@ -5,6 +5,7 @@ import type { Database } from "../db/index.js";
 import { auditLog, type Role } from "../db/schema.js";
 import type { DeviceGateway } from "../devices/gateway.js";
 import type { DeviceStore } from "../devices/store.js";
+import type { Integrations } from "../integrations/service.js";
 import type { LiveEvents } from "../live.js";
 import type { Updater } from "../updates/service.js";
 
@@ -24,6 +25,8 @@ export interface AppContext {
   trustProxy?: boolean | string[];
   /** New versions and backups. Absent in tests. */
   updater?: Updater;
+  /** API keys, webhooks and the event feed. Made by buildApi when not given. */
+  integrations?: Integrations;
 }
 
 declare module "fastify" {
@@ -75,7 +78,7 @@ export async function audit(
   try {
     await ctx.db.insert(auditLog).values({
       userId: user && !user.isApiKey ? user.id : null,
-      actor: user ? (user.isApiKey ? "API key" : `${user.name} <${user.email}>`) : "system",
+      actor: user ? (user.isApiKey ? user.name : `${user.name} <${user.email}>`) : "system",
       action,
       entity,
       entityId: entityId === null ? null : String(entityId),

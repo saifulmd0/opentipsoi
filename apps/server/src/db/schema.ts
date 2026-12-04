@@ -817,3 +817,96 @@ export const updateSettings = pgTable("update_settings", {
   installHour: integer("install_hour").notNull().default(3),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/* ------------------------------------------------------------------ */
+/* Integrations: API keys, webhooks and the event feed                  */
+/* ------------------------------------------------------------------ */
+
+/** What an API key may do. Each read scope also decides which events the key can see. */
+export const API_SCOPES = [
+  "employees:read",
+  "employees:write",
+  "attendance:read",
+  "attendance:write",
+  "leave:read",
+  "leave:write",
+  "payroll:read",
+  "devices:read",
+  "webhooks:manage",
+] as const;
+export type ApiScope = (typeof API_SCOPES)[number];
+
+/** Keys other software uses to call /api/v1 and /mcp. Only the sha256 of a key is stored. */
+export const apiKeys = pgTable("api_keys", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  /** The first characters of the key, shown so people can tell keys apart. */
+  prefix: text("prefix").notNull(),
+  tokenHash: text("token_hash").notNull().unique(),
+  scopes: text("scopes").array().notNull(),
+  createdBy: integer("created_by").references(() => users.id, { onDelete: "set null" }),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  lastUsedIp: text("last_used_ip"),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+});
+
+/** Addresses OpenTipsoi calls when something happens. */
+export const webhooks = pgTable("webhooks", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  url: text("url").notNull(),
+  /** whsec_… signing secret, encrypted with the server key. */
+  secretEnc: text("secret_enc").notNull(),
+  /** Event types to send, or ["*"] for all. */
+  events: text("events").array().notNull(),
+  active: boolean("active").notNull().default(true),
+  /** Why OpenTipsoi turned it off on its own, if it did. */
+  disabledReason: text("disabled_reason"),
+  /** Set when it was made through the API by another program (webhooks:manage). */
+  apiKeyId: integer("api_key_id").references(() => apiKeys.id, { onDelete: "cascade" }),
+  createdByName: text("created_by_name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+  lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+});
+
+/** Things that happened, kept for 30 days: sent to webhooks, and readable at /api/v1/events. */
+export const integrationEvents = pgTable(
+  "integration_events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    type: text("type").notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+  },
+  (t) => [index("integration_events_at_idx").on(t.occurredAt), index("integration_events_type_idx").on(t.type, t.id)],
+);
+
+export const DELIVERY_STATUSES = ["pending", "delivered", "failed"] as const;
+
+/** One event on its way to one webhook, with its retries. */
+export const webhookDeliveries = pgTable(
+  "webhook_deliveries",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    webhookId: integer("webhook_id")
+      .notNull()
+      .references(() => webhooks.id, { onDelete: "cascade" }),
+    eventId: bigint("event_id", { mode: "number" })
+      .notNull()
+      .references(() => integrationEvents.id, { onDelete: "cascade" }),
+    status: text("status", { enum: DELIVERY_STATUSES }).notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+    responseStatus: integer("response_status"),
+    responseBody: text("response_body"),
+    error: text("error"),
+    durationMs: integer("duration_ms"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt), index("webhook_deliveries_hook_idx").on(t.webhookId, t.id)],
+);

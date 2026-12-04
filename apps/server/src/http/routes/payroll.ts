@@ -335,6 +335,7 @@ export function registerPayroll(app: FastifyInstance, ctx: AppContext) {
     await db.update(payrollRuns).set({ status: "final", finalizedBy: me.name, finalizedAt: new Date() }).where(eq(payrollRuns.id, id));
     await audit(ctx, me, "payroll.finalize", "payroll_run", id, { month: run.month });
     void notify(ctx, { type: "payslips_ready", runId: id });
+    void ctx.integrations?.emitPayroll("payroll.finalized", id);
     return { ok: true };
   });
 
@@ -351,6 +352,7 @@ export function registerPayroll(app: FastifyInstance, ctx: AppContext) {
     if (later) throw new HttpError(409, `${later.month} is final too. Reopen the latest month first, so loan balances stay right.`);
     await db.update(payrollRuns).set({ status: "draft", finalizedBy: null, finalizedAt: null }).where(eq(payrollRuns.id, id));
     await audit(ctx, currentUser(req), "payroll.reopen", "payroll_run", id, { month: run.month });
+    void ctx.integrations?.emitPayroll("payroll.reopened", id);
     return { ok: true };
   });
 
