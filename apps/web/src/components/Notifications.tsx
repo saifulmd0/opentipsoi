@@ -3,6 +3,7 @@ import { api } from "../api";
 import { timeAgo } from "../format";
 import { useT } from "../i18n";
 import { ErrorNotice } from "./common";
+import { TimeInput } from "./TimeInput";
 
 interface Settings {
   emailEnabled: boolean;
@@ -121,8 +122,8 @@ export function NotificationsSection() {
         <div className="form-grid" style={{ marginTop: "0.75rem" }}>
           <div className="field">
             <label htmlFor="n-digest">{t("Daily summary to staff at")}</label>
-            <input id="n-digest" type="time" value={s.digestTime ?? ""} onChange={(e) => set("digestTime", e.target.value || null)} />
-            <span className="hint">{t("Who is in, late, not in and on leave. Empty: off.")}</span>
+            <TimeInput id="n-digest" emptyLabel={t("Off")} value={s.digestTime ?? ""} onChange={(v) => set("digestTime", v || null)} />
+            <span className="hint">{t("Who is in, late, not in and on leave.")}</span>
           </div>
           <div className="field">
             <label htmlFor="n-absent">{t("Tell employees not in after (minutes)")}</label>

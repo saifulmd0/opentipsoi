@@ -993,7 +993,7 @@ function EmployeeShift({ employeeId }: { employeeId: number }) {
       <div className="surface">
         {data?.current && (
           <p>
-            <strong>{data.current.name}</strong> {shiftHours(data.current)}
+            <strong>{data.current.name}</strong> {shiftHours(data.current, t("next day"))}
             <span className="muted">
               {data.current.isDefault ? `, ${t("the company's default shift")}` : data.current.from ? `, ${t("since {date}", { date: shortDay(data.current.from) })}` : ""}
             </span>
@@ -1004,7 +1004,7 @@ function EmployeeShift({ employeeId }: { employeeId: number }) {
             {data.history.map((h) => (
               <li key={h.id}>
                 <span>
-                  {t("From {date}", { date: shortDay(h.from) })}: {h.name} {shiftHours(h)}
+                  {t("From {date}", { date: shortDay(h.from) })}: {h.name} {shiftHours(h, t("next day"))}
                   {h.from > today && <span className="tag">{t("Upcoming")}</span>}
                 </span>
                 <button className="quiet small" onClick={() => void undo(h.id)}>
@@ -1021,7 +1021,7 @@ function EmployeeShift({ employeeId }: { employeeId: number }) {
               <option value="">{t("Choose a shift")}</option>
               {shifts.map((s) => (
                 <option key={s.id} value={s.id}>
-                  {s.name} ({shiftHours(s)})
+                  {s.name} ({shiftHours(s, t("next day"))})
                 </option>
               ))}
             </select>

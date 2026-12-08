@@ -1,5 +1,16 @@
 # Changes
 
+## 1.3.1
+
+- **12-hour clock with AM/PM**, now the default: times read "9:05 AM" and "6:30 PM" on every
+  screen, in exports, on employees' phones and in email and SMS alerts. Companies that prefer
+  "21:30" can pick **24-hour** under **Settings → Company → Time format**.
+- Times are now picked as hour, minute and AM/PM (for shifts, missed punches and the daily
+  summary), so they follow the same setting whatever the computer's own clock style.
+- The "device offline" email gives the time in the company's time zone instead of UTC.
+- `get_api_info` (`GET /api/v1`) includes the company's `time_format`.
+- The running version is shown in small type at the bottom of the left menu.
+
 ## 1.3.0
 
 - **Integrations** (left menu, owners and admins): connect ERPs, accounting software, CRMs,

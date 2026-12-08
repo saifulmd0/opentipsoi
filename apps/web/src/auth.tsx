@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, signedOut, type AuthStatus, type Me, type Role } from "./api";
+import { setTimeFormat } from "./format";
 
 interface AuthContext {
   status: AuthStatus;
@@ -36,6 +37,10 @@ export function AuthGate({ gate, children }: { gate: (status: AuthStatus | null,
     };
   }, [refresh]);
 
+  // Times everywhere follow the company's 12-hour or 24-hour choice.
+  const timeFormat = status?.company?.timeFormat ?? "12h";
+  setTimeFormat(timeFormat);
+
   if (!status || status.needsSetup || !status.user || status.user.mustChangePassword || status.twoFactorRequired) return <>{gate(status, refresh)}</>;
 
   const me = status.user;
@@ -49,5 +54,10 @@ export function AuthGate({ gate, children }: { gate: (status: AuthStatus | null,
     },
     can: (...roles) => roles.includes(me.role),
   };
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  // Keyed by the time format so every page redraws its times when the setting changes.
+  return (
+    <Ctx.Provider value={value}>
+      <Fragment key={timeFormat}>{children}</Fragment>
+    </Ctx.Provider>
+  );
 }

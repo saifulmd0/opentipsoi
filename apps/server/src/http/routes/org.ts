@@ -1,7 +1,7 @@
 import { asc, eq } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { branches, companySettings, departments, designations } from "../../db/schema.js";
+import { branches, companySettings, departments, designations, TIME_FORMATS } from "../../db/schema.js";
 import { audit, currentUser, HttpError, EVERYONE, MANAGERS, notFound, requireRole, type AppContext } from "../context.js";
 
 const TABLES = { branches, departments, designations } as const;
@@ -12,7 +12,7 @@ const itemBody = z.object({
   name: z.string().trim().min(1).max(100),
   address: z.string().trim().max(300).nullable().optional(),
 });
-const companyBody = z.object({ name: z.string().trim().min(1).max(200), requireStaffTwoFactor: z.boolean() }).partial().strict();
+const companyBody = z.object({ name: z.string().trim().min(1).max(200), requireStaffTwoFactor: z.boolean(), timeFormat: z.enum(TIME_FORMATS) }).partial().strict();
 
 const SINGULAR: Record<Kind, string> = { branches: "Branch", departments: "Department", designations: "Designation" };
 
@@ -23,7 +23,7 @@ export function registerOrg(app: FastifyInstance, ctx: AppContext) {
   app.get("/api/org", { preHandler: requireRole(EVERYONE) }, async () => {
     const [company] = await db.select().from(companySettings).limit(1);
     return {
-      company: { name: company?.name ?? "My company", timeZone: company?.timeZone ?? "Asia/Dhaka", requireStaffTwoFactor: company?.requireStaffTwoFactor ?? false },
+      company: { name: company?.name ?? "My company", timeZone: company?.timeZone ?? "Asia/Dhaka", requireStaffTwoFactor: company?.requireStaffTwoFactor ?? false, timeFormat: company?.timeFormat ?? "12h" },
       branches: await db.select().from(branches).orderBy(asc(branches.name)),
       departments: await db.select().from(departments).orderBy(asc(departments.name)),
       designations: await db.select().from(designations).orderBy(asc(designations.name)),

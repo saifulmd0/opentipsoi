@@ -29,6 +29,24 @@ function wallClock(at: Date, timeZone: string) {
   return { year: get("year"), month: get("month"), day: get("day"), hour: get("hour"), minute: get("minute"), second: get("second") };
 }
 
+/** A time of day for people to read: "9:05 PM" (12h) or "21:05" (24h), in the zone. */
+export function clockText(at: Date, timeZone: string, format: "12h" | "24h" = "12h"): string {
+  const { hour, minute } = wallClock(at, timeZone);
+  return hourMinuteText(hour, minute, format);
+}
+
+/** "21:05" (a stored shift or setting time) → "9:05 PM", or unchanged for 24h. */
+export function clockOf(hhmm: string, format: "12h" | "24h" = "12h"): string {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm);
+  return m ? hourMinuteText(Number(m[1]), Number(m[2]), format) : hhmm;
+}
+
+function hourMinuteText(hour: number, minute: number, format: "12h" | "24h"): string {
+  const mm = String(minute).padStart(2, "0");
+  if (format === "24h") return `${String(hour).padStart(2, "0")}:${mm}`;
+  return `${hour % 12 || 12}:${mm} ${hour < 12 ? "AM" : "PM"}`;
+}
+
 /** Minutes the zone is ahead of UTC at that moment (360 for Asia/Dhaka). */
 export function zoneOffsetMinutes(at: Date, timeZone: string): number {
   const w = wallClock(at, timeZone);

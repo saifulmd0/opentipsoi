@@ -5,12 +5,33 @@ export const TIME_ZONE = "Asia/Dhaka";
 const isBangla = () => typeof document !== "undefined" && document.documentElement.lang === "bn";
 const pick = <T,>(en: T, bn: T) => (isBangla() ? bn : en);
 
-const timeFmt = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit" });
+export type TimeFormat = "12h" | "24h";
+const timeFmts: Record<TimeFormat, Intl.DateTimeFormat> = {
+  "12h": new Intl.DateTimeFormat("en-US", { timeZone: TIME_ZONE, hour: "numeric", minute: "2-digit", hour12: true }),
+  "24h": new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }),
+};
+let timeFormat: TimeFormat = "12h";
+
+/** The company's choice of 12-hour (9:30 PM) or 24-hour (21:30) times. Set when the session loads. */
+export function setTimeFormat(f: TimeFormat | undefined) {
+  timeFormat = f === "24h" ? "24h" : "12h";
+}
+export const getTimeFormat = () => timeFormat;
 const dateFmtEn = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, day: "numeric", month: "short", year: "numeric" });
 const dateFmtBn = new Intl.DateTimeFormat("bn-BD", { timeZone: TIME_ZONE, day: "numeric", month: "short", year: "numeric" });
 const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
 
-export const formatTime = (iso: string | null) => (iso ? timeFmt.format(new Date(iso)) : "—");
+/** A moment's time of day in the company's zone: "9:05 PM" or "21:05". */
+export const formatTime = (iso: string | null) => (iso ? timeFmts[timeFormat].format(new Date(iso)).replace(/\u202f/g, " ") : "—");
+
+/** A stored "HH:MM" (24-hour, as shifts and settings keep it) in the company's format: "21:05" → "9:05 PM". */
+export function formatClock(hhmm: string): string {
+  const m = /^(\d{1,2}):(\d{2})/.exec(hhmm);
+  if (!m) return hhmm;
+  const h = Number(m[1]);
+  if (timeFormat === "24h") return `${String(h).padStart(2, "0")}:${m[2]}`;
+  return `${h % 12 || 12}:${m[2]} ${h < 12 ? "AM" : "PM"}`;
+}
 export const formatDate = (iso: string | null) => (iso ? pick(dateFmtEn, dateFmtBn).format(new Date(iso)) : "—");
 
 /** YYYY-MM-DD of a moment, in the company's time zone. */
@@ -122,9 +143,10 @@ export function offDaysLabel(days: number[]): string {
     .join(", ");
 }
 
-/** Shift hours, saying when they end the next day: "22:00–06:00 next day" */
-export function shiftHours(s: { startTime: string; endTime: string }): string {
-  return `${s.startTime}–${s.endTime}${s.endTime <= s.startTime ? " next day" : ""}`;
+/** Shift hours, saying when they end the next day: "10:00 PM – 6:00 AM next day" */
+export function shiftHours(s: { startTime: string; endTime: string }, nextDay = "next day"): string {
+  const sep = timeFormat === "12h" ? " – " : "–";
+  return `${formatClock(s.startTime)}${sep}${formatClock(s.endTime)}${s.endTime <= s.startTime ? ` ${nextDay}` : ""}`;
 }
 
 export const DAY_STATUS: Record<string, { label: string; tone: "good" | "warn" | "bad" | "info" | "quiet" }> = {

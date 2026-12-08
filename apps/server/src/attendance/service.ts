@@ -52,6 +52,12 @@ export interface AttendanceResult {
   days: Map<number, DayResult[]>;
 }
 
+/** The company's time zone and how it writes times of day. */
+export async function companyClock(db: Database): Promise<{ timeZone: string; timeFormat: "12h" | "24h" }> {
+  const [row] = await db.select({ timeZone: companySettings.timeZone, timeFormat: companySettings.timeFormat }).from(companySettings).limit(1);
+  return { timeZone: row?.timeZone ?? "Asia/Dhaka", timeFormat: row?.timeFormat ?? "12h" };
+}
+
 export async function companyTimeZone(db: Database): Promise<string> {
   const [row] = await db.select({ timeZone: companySettings.timeZone }).from(companySettings).limit(1);
   return row?.timeZone ?? "Asia/Dhaka";

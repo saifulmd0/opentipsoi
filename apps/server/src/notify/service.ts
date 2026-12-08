@@ -8,8 +8,8 @@
 
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import nodemailer from "nodemailer";
-import { computeAttendance, companyTimeZone } from "../attendance/service.js";
-import { dayKeyOf } from "../attendance/time.js";
+import { computeAttendance, companyClock } from "../attendance/service.js";
+import { clockText, dayKeyOf } from "../attendance/time.js";
 import type { Database } from "../db/index.js";
 import {
   companySettings,
@@ -227,9 +227,10 @@ export async function notify(ctx: Ctx, event: NotifyEvent): Promise<void> {
 export async function runScheduledAlerts(ctx: Ctx, now = new Date()): Promise<void> {
   const settings = await getNotificationSettings(ctx.db);
   if (!settings.emailEnabled && !settings.smsEnabled) return;
-  const tz = await companyTimeZone(ctx.db);
+  const { timeZone: tz, timeFormat } = await companyClock(ctx.db);
   const today = dayKeyOf(now, tz);
-  const hhmm = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(now);
+  /** Compared with the digest setting, which is stored as 24-hour "HH:MM". */
+  const hhmm = clockText(now, tz, "24h");
   const [company] = await ctx.db.select({ name: companySettings.name }).from(companySettings).limit(1);
   const sign = `\n\n${company?.name ?? "OpenTipsoi"}`;
 
@@ -247,7 +248,7 @@ export async function runScheduledAlerts(ctx: Ctx, now = new Date()): Promise<vo
         ...toContacts(
           `absent:${today}:${person.id}`,
           "You have not punched in today",
-          `Dear ${c.name}, there is no punch-in for you today (shift started ${new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "2-digit", minute: "2-digit" }).format(new Date(day.expectedIn))}). If you are on duty elsewhere or unwell, tell your manager or HR.${sign}`,
+          `Dear ${c.name}, there is no punch-in for you today (shift started ${clockText(new Date(day.expectedIn), tz, timeFormat)}). If you are on duty elsewhere or unwell, tell your manager or HR.${sign}`,
           c,
           `No punch-in for you today yet. If you are away, please tell your manager or HR.`,
         ),
@@ -265,7 +266,7 @@ export async function runScheduledAlerts(ctx: Ctx, now = new Date()): Promise<vo
     const present = pick((d) => d.status === "present" || d.status === "late" || d.status === "half_day");
     const list = (names: string[]) => (names.length ? names.join(", ") : "none");
     const text = [
-      `Attendance on ${today} at ${hhmm}:`,
+      `Attendance on ${today} at ${clockText(now, tz, timeFormat)}:`,
       `Present: ${present.length}`,
       `Late (${late.length}): ${list(late)}`,
       `Not in (${notIn.length}): ${list(notIn)}`,
@@ -293,7 +294,7 @@ export async function runScheduledAlerts(ctx: Ctx, now = new Date()): Promise<vo
           channel: "email",
           to: address,
           subject: `Device offline: ${name}`,
-          text: `${name} (${d.serial}) has not been connected since ${d.lastSeenAt.toISOString().replace("T", " ").slice(0, 16)} UTC. Punches are kept on the device and arrive when it reconnects. Check its power and network.${sign}`,
+          text: `${name} (${d.serial}) has not been connected since ${dayKeyOf(d.lastSeenAt, tz)} ${clockText(d.lastSeenAt, tz, timeFormat)}. Punches are kept on the device and arrive when it reconnects. Check its power and network.${sign}`,
         });
       }
     }

@@ -241,6 +241,12 @@ a {
 .side-foot .status {
   color: var(--forest-dim);
 }
+.side-foot .side-version {
+  color: var(--forest-dim);
+  font-size: 0.72rem;
+  opacity: 0.8;
+  padding-bottom: 0.5rem;
+}
 
 /* Narrow screens: the sidebar becomes a top bar with a menu button. */
 .mobile-bar {
@@ -618,6 +624,7 @@ tr:last-child td {
 td.num,
 th.num {
   text-align: right;
+  white-space: nowrap;
 }
 td.actions {
   text-align: right;
@@ -2664,4 +2671,19 @@ pre.payload {
 }
 .scope-picker .presets {
   margin: 0 0 0.75rem;
+}
+
+/* Time picker: hour, minute and AM/PM side by side */
+.time-input {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.time-input select {
+  width: auto;
+  padding-right: 1.6rem;
+}
+.time-input > span {
+  color: var(--ink-2);
+  font-weight: 600;
 }

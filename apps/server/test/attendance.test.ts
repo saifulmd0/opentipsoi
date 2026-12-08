@@ -10,7 +10,7 @@ import {
   type PlanInput,
   type ShiftRules,
 } from "../src/attendance/engine.js";
-import { addDays, dayKeyOf, daysBetween, monthRange, weekday, zonedTime } from "../src/attendance/time.js";
+import { addDays, clockOf, clockText, dayKeyOf, daysBetween, monthRange, weekday, zonedTime } from "../src/attendance/time.js";
 
 const TZ = "Asia/Dhaka";
 
@@ -49,6 +49,18 @@ function day(date: string, punchTimes: string[], now: string, opts: Partial<Plan
 }
 
 describe("calendar helpers", () => {
+  it("writes times of day in 12-hour or 24-hour form", () => {
+    const at = new Date("2026-03-10T15:05:00Z"); // 21:05 in Dhaka
+    expect(clockText(at, "Asia/Dhaka")).toBe("9:05 PM");
+    expect(clockText(at, "Asia/Dhaka", "24h")).toBe("21:05");
+    expect(clockText(new Date("2026-03-10T18:30:00Z"), "Asia/Dhaka", "12h")).toBe("12:30 AM");
+    expect(clockText(new Date("2026-03-10T06:00:00Z"), "Asia/Dhaka", "12h")).toBe("12:00 PM");
+    expect(clockText(new Date("2026-03-10T03:07:00Z"), "Asia/Dhaka", "24h")).toBe("09:07");
+    expect(clockOf("00:15")).toBe("12:15 AM");
+    expect(clockOf("09:00", "12h")).toBe("9:00 AM");
+    expect(clockOf("18:30", "24h")).toBe("18:30");
+  });
+
   it("converts Dhaka wall-clock times", () => {
     expect(zonedTime("2026-12-01", 9 * 60, TZ).toISOString()).toBe("2026-12-01T03:00:00.000Z");
     expect(zonedTime("2026-12-01", 30 * 60, TZ).toISOString()).toBe("2026-12-02T00:00:00.000Z");

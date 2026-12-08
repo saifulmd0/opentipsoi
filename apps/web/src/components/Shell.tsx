@@ -115,17 +115,20 @@ export function Icon({ name, size = 20 }: { name: keyof typeof paths | string; s
   );
 }
 
-/** Owners: the newest version available to install, checked once an hour. */
-function useUpdateAvailable(owner: boolean): string | null {
-  const [version, setVersion] = useState<string | null>(null);
+/** The running version, and for owners the newest one available to install, checked once an hour. */
+function useVersion(owner: boolean): { current: string | null; update: string | null } {
+  const [v, setV] = useState<{ current: string | null; update: string | null }>({ current: null, update: null });
   useEffect(() => {
-    if (!owner) return;
-    const load = () => void api<{ updateAvailable: string | null }>("/api/version").then((v) => setVersion(v.updateAvailable)).catch(() => undefined);
+    const load = () =>
+      void api<{ version: string; updateAvailable: string | null }>("/api/version")
+        .then((r) => setV({ current: r.version, update: r.updateAvailable }))
+        .catch(() => undefined);
     load();
+    if (!owner) return;
     const id = setInterval(load, 3600_000);
     return () => clearInterval(id);
   }, [owner]);
-  return version;
+  return v;
 }
 
 const ROLE_LABEL = { owner: "Owner", admin: "Admin", hr: "HR", employee: "Employee" } as const;
@@ -140,7 +143,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
   const corrections = usePendingCorrections();
   const [open, setOpen] = useState(false);
   const { pathname } = useLocation();
-  const update = useUpdateAvailable(me.role === "owner");
+  const { current: version, update } = useVersion(me.role === "owner");
   useEffect(() => setOpen(false), [pathname]);
 
   const link = (to: string, icon: string, label: string, count?: number, end?: boolean) => (
@@ -207,6 +210,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
             </button>
             <LangSwitch />
           </div>
+          {version && <span className="side-version">{t("Version {version}", { version })}</span>}
         </div>
       </aside>
       <main>{children}</main>

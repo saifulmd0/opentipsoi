@@ -6,6 +6,7 @@ import { AttendanceNav, correctionsChanged, useTimeAgo } from "../components/att
 import { ErrorNotice } from "../components/common";
 import { dayKey, formatDate, formatTime } from "../format";
 import { useT } from "../i18n";
+import { TimeInput } from "../components/TimeInput";
 
 const TABS = [
   { key: "pending", label: "Waiting" },
@@ -135,7 +136,7 @@ export function CorrectionsPage() {
           </div>
           <div className="field">
             <label htmlFor="c-time">{t("Time")}</label>
-            <input id="c-time" type="time" required value={form.time} onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))} />
+            <TimeInput id="c-time" required value={form.time} onChange={(v) => setForm((f) => ({ ...f, time: v }))} />
             <span className="hint">{t("Arrival or departure: the first punch of a day counts as in, the last as out.")}</span>
           </div>
         </div>

@@ -105,6 +105,16 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
       });
     });
 
+    it("shows times in 12-hour form unless the company picks 24-hour", async () => {
+      expect((await call("GET", "/api/auth/status")).json().company.timeFormat).toBe("12h");
+      expect((await call("PATCH", "/api/org/company", { timeFormat: "13h" })).statusCode).toBe(400);
+      expect((await call("PATCH", "/api/org/company", { timeFormat: "24h" })).statusCode).toBe(200);
+      expect((await call("GET", "/api/auth/status")).json().company.timeFormat).toBe("24h");
+      expect((await call("GET", "/api/org")).json().company.timeFormat).toBe("24h");
+      expect((await call("PATCH", "/api/org/company", { timeFormat: "12h" })).statusCode).toBe(200);
+      expect((await call("GET", "/api/org")).json().company.timeFormat).toBe("12h");
+    });
+
     it("signs in with the right password and refuses a wrong one", async () => {
       expect((await call("POST", "/api/auth/login", { email: OWNER.email, password: "nope" }, "")).statusCode).toBe(401);
       const res = await call("POST", "/api/auth/login", { email: "OWNER@example.com", password: OWNER.password }, "");

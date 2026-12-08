@@ -189,7 +189,7 @@ export const OPERATIONS: Operation[] = [
     path: "/api/v1",
     scope: null,
     tag: "General",
-    description: "The company, its time zone, today's date there, and what this API key may do.",
+    description: "The company, its time zone, how it writes times of day (12h or 24h), today's date there, and what this API key may do.",
     input: z.object({}),
     readOnly: true,
     async run(ctx, auth) {
@@ -198,7 +198,7 @@ export const OPERATIONS: Operation[] = [
       return {
         api_version: "v1",
         app_version: APP_VERSION,
-        company: { name: company?.name ?? null, time_zone: timeZone },
+        company: { name: company?.name ?? null, time_zone: timeZone, time_format: company?.timeFormat ?? "12h" },
         today: dayKeyOf(new Date(), timeZone),
         key: { id: auth.keyId, name: auth.user.name, scopes: [...auth.scopes] },
       };

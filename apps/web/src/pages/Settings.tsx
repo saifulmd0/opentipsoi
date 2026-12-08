@@ -32,7 +32,7 @@ export function Settings() {
           {t("Setup guide (Bangla)")}
         </Link>
       </div>
-      {org && <CompanySection name={org.company.name} requireTwoFactor={!!org.company.requireStaffTwoFactor} onSaved={reload} />}
+      {org && <CompanySection name={org.company.name} requireTwoFactor={!!org.company.requireStaffTwoFactor} timeFormat={org.company.timeFormat ?? "12h"} onSaved={reload} />}
       {org &&
         (["branches", "departments", "designations"] as Kind[]).map((k) => (
           <OrgList key={k} kind={k} items={org[k]} onChanged={reload} />
@@ -45,7 +45,7 @@ export function Settings() {
   );
 }
 
-function CompanySection({ name, requireTwoFactor, onSaved }: { name: string; requireTwoFactor: boolean; onSaved: () => void }) {
+function CompanySection({ name, requireTwoFactor, timeFormat, onSaved }: { name: string; requireTwoFactor: boolean; timeFormat: "12h" | "24h"; onSaved: () => void }) {
   const t = useT();
   const { refresh, me } = useAuth();
   const [value, setValue] = useState(name);
@@ -76,6 +76,26 @@ function CompanySection({ name, requireTwoFactor, onSaved }: { name: string; req
         </button>
         {msg && <span className="muted small">{msg}</span>}
       </form>
+      <div className="surface inline-row" style={{ marginTop: "0.75rem" }}>
+        <div className="field">
+          <label htmlFor="company-time-format">{t("Time format")}</label>
+          <select
+            id="company-time-format"
+            style={{ maxWidth: "22rem" }}
+            value={timeFormat}
+            onChange={(e) => {
+              setError(null);
+              void api("/api/org/company", { method: "PATCH", body: { timeFormat: e.target.value } })
+                .then(() => refresh())
+                .catch((err: Error) => setError(err.message));
+            }}
+          >
+            <option value="12h">{t("12-hour (9:30 AM, 6:15 PM)")}</option>
+            <option value="24h">{t("24-hour (09:30, 18:15)")}</option>
+          </select>
+          <span className="hint">{t("How times are shown on every screen, in exports and in notifications, for staff and on employees' phones.")}</span>
+        </div>
+      </div>
       {me.role === "owner" && (
         <label className="check" style={{ marginTop: "0.75rem" }}>
           <input

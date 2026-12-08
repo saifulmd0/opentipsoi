@@ -222,7 +222,7 @@ export function DailyAttendancePage() {
                     </div>
                   </div>
                 </td>
-                <td className="muted small">{d.kind === "work" ? `${d.shiftName} ${formatTime(d.expectedIn)}` : ""}</td>
+                <td className="muted small">{d.kind === "work" && (<>{d.shiftName} <span className="nowrap">{formatTime(d.expectedIn)}</span></>)}</td>
                 <td className="num">{d.in ? formatTime(d.in) : ""}</td>
                 <td className="num">{d.out ? formatTime(d.out) : ""}</td>
                 <td className="num">{formatMinutes(d.workedMinutes)}</td>

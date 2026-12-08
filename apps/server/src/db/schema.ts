@@ -125,11 +125,17 @@ export const deviceUsers = pgTable(
 /* Phase 1: accounts, company structure, employees, activity log       */
 /* ------------------------------------------------------------------ */
 
+/** How times of day are written. */
+export const TIME_FORMATS = ["12h", "24h"] as const;
+export type TimeFormat = (typeof TIME_FORMATS)[number];
+
 /** Single row (id = 1) with company-wide settings. */
 export const companySettings = pgTable("company_settings", {
   id: integer("id").primaryKey().default(1),
   name: text("name").notNull().default("My company"),
   timeZone: text("time_zone").notNull().default("Asia/Dhaka"),
+  /** How times are shown: "12h" (9:30 PM) or "24h" (21:30). */
+  timeFormat: text("time_format", { enum: TIME_FORMATS }).notNull().default("12h"),
   /** Owners, admins and HR must turn on two-step sign-in before they can use OpenTipsoi. */
   requireStaffTwoFactor: boolean("require_staff_two_factor").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),

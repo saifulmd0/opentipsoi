@@ -106,7 +106,7 @@ export interface Me {
 export interface AuthStatus {
   needsSetup: boolean;
   user: Me | null;
-  company: { name: string; timeZone: string };
+  company: { name: string; timeZone: string; timeFormat?: "12h" | "24h" };
   /** Staff must turn on two-step sign-in before anything else. */
   twoFactorRequired?: boolean;
 }
@@ -118,7 +118,7 @@ export interface NamedItem {
 }
 
 export interface Org {
-  company: { name: string; timeZone: string; requireStaffTwoFactor?: boolean };
+  company: { name: string; timeZone: string; requireStaffTwoFactor?: boolean; timeFormat?: "12h" | "24h" };
   branches: NamedItem[];
   departments: NamedItem[];
   designations: NamedItem[];

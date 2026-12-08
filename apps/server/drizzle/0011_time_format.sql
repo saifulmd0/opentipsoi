@@ -1,0 +1,1 @@
+ALTER TABLE "company_settings" ADD COLUMN "time_format" text DEFAULT '12h' NOT NULL;

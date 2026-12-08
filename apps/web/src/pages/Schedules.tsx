@@ -4,8 +4,9 @@ import { api, type Holiday, type Roster, type Shift, type ShiftRuleChange } from
 import { useAuth } from "../auth";
 import { ScopeFilters, SchedulesNav } from "../components/attendance";
 import { ErrorNotice, useOrg } from "../components/common";
-import { addDaysKey, dayKey, shortDay, WEEK_ORDER, WEEKDAYS, weekdayOf } from "../format";
+import { addDaysKey, dayKey, formatClock, shiftHours, shortDay, WEEK_ORDER, WEEKDAYS, weekdayOf } from "../format";
 import { useT } from "../i18n";
+import { TimeInput } from "../components/TimeInput";
 
 type T = ReturnType<typeof useT>;
 
@@ -18,9 +19,7 @@ function offDaysText(days: number[], t: T): string {
 }
 
 /** shiftHours from format.ts, in the chosen language. */
-function hoursText(s: { startTime: string; endTime: string }, t: T): string {
-  return `${s.startTime}–${s.endTime}${s.endTime <= s.startTime ? ` ${t("next day")}` : ""}`;
-}
+const hoursText = (s: { startTime: string; endTime: string }, t: T): string => shiftHours(s, t("next day"));
 
 function useShifts() {
   const [shifts, setShifts] = useState<Shift[] | null>(null);
@@ -285,11 +284,11 @@ function ShiftEditor({
             </div>
             <div className="field">
               <label htmlFor="s-start">{t("Starts")}</label>
-              <input id="s-start" type="time" required value={form.startTime} onChange={set("startTime")} />
+              <TimeInput id="s-start" required value={form.startTime} onChange={(v) => setForm((f) => ({ ...f, startTime: v }))} />
             </div>
             <div className="field">
               <label htmlFor="s-end">{t("Ends")}</label>
-              <input id="s-end" type="time" required value={form.endTime} onChange={set("endTime")} />
+              <TimeInput id="s-end" required value={form.endTime} onChange={(v) => setForm((f) => ({ ...f, endTime: v }))} />
               {overnight && <span className="hint">{t("Ends the next morning (a night shift).")}</span>}
             </div>
           </div>
@@ -633,7 +632,7 @@ export function RosterPage() {
                         <option value="regular">{d.rostered ? t("Usual schedule") : usual}</option>
                         {shifts?.map((s) => (
                           <option key={s.id} value={s.id}>
-                            {s.name} {s.startTime}
+                            {s.name} {formatClock(s.startTime)}
                           </option>
                         ))}
                         <option value="off">{t("Day off")}</option>

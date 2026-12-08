@@ -149,7 +149,7 @@ export function registerAuth(app: FastifyInstance, ctx: AppContext) {
     return {
       needsSetup: n === 0,
       user: req.user ? publicUser(req.user) : null,
-      company: { name: company?.name ?? "My company", timeZone: company?.timeZone ?? "Asia/Dhaka" },
+      company: { name: company?.name ?? "My company", timeZone: company?.timeZone ?? "Asia/Dhaka", timeFormat: company?.timeFormat ?? "12h" },
       // Staff without two-step sign-in must set it up before anything else.
       twoFactorRequired: !!req.user && !req.user.isApiKey && req.user.role !== "employee" && !req.user.twoFactor && !!company?.requireStaffTwoFactor,
     };
