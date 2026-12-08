@@ -66,8 +66,14 @@ export async function listBackups(dir: string): Promise<BackupFile[]> {
   return files.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/** Keep the newest `keep` backups whose names start with `prefix`. */
-export async function pruneBackups(dir: string, prefix: string, keep: number): Promise<void> {
-  const old = (await listBackups(dir)).filter((b) => b.name.startsWith(`opentipsoi-${prefix}`)).slice(keep);
+/**
+ * Keep the newest `keep` backups and delete the rest. The newest backup made before an update is
+ * always kept, so the last update can still be undone. Returns the names deleted.
+ */
+export async function pruneBackups(dir: string, keep: number): Promise<string[]> {
+  const all = await listBackups(dir);
+  const lastBeforeUpdate = all.find((b) => b.name.startsWith("opentipsoi-before-"))?.name;
+  const old = all.slice(Math.max(1, keep)).filter((b) => b.name !== lastBeforeUpdate);
   await Promise.all(old.map((b) => rm(path.join(dir, b.name), { force: true })));
+  return old.map((b) => b.name);
 }

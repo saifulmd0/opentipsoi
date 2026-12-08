@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -63,7 +63,7 @@ function release(version: string, extra: { minImageVersion?: string } = {}) {
 // Updater only touches the database for its settings and the activity log.
 const fakeDb = {
   select: () => ({ from: () => ({ limit: async () => [] }) }),
-  insert: () => ({ values: async () => undefined }),
+  insert: () => ({ values: () => ({ onConflictDoUpdate: async () => undefined }) }),
 } as unknown as Database;
 
 function updater(dataDir: string, fetchImpl: typeof fetch, extra: Partial<UpdaterOptions> = {}) {
@@ -190,5 +190,77 @@ describe("launcher", () => {
     } finally {
       child.kill("SIGTERM");
     }
+  });
+});
+
+describe("update check without the GitHub API", () => {
+  it("finds the newest release from the release pages when the API refuses, and installs it", async () => {
+    const r = release("1.0.3");
+    const dl = "https://github.com/test/opentipsoi/releases/download/v1.0.3";
+    const files: Record<string, Buffer | string | object> = {
+      [`${dl}/opentipsoi-app-1.0.3.tar.gz`]: r.files["https://github.example/dl/v1.0.3/app.tar.gz"]!,
+      [`${dl}/opentipsoi-app-1.0.3.tar.gz.sig`]: r.files["https://github.example/dl/v1.0.3/app.sig"]!,
+      [`${dl}/release.json`]: { version: "1.0.3", minImageVersion: "1.0.0" },
+    };
+    const inner = fakeGithub(files);
+    const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith("https://api.github.com/")) return new Response("API rate limit exceeded", { status: 403 });
+      if (url === "https://github.com/test/opentipsoi/releases/latest") {
+        expect(init?.redirect).toBe("manual");
+        return new Response(null, { status: 302, headers: { location: "https://github.com/test/opentipsoi/releases/tag/v1.0.3" } });
+      }
+      return inner(input, init);
+    }) as typeof fetch;
+    const { u, restart } = updater(path.join(work, "data-pages"), fetchImpl);
+
+    const status = await u.check();
+    expect(status.checkError).toBeNull();
+    expect(status.available).toEqual([expect.objectContaining({ version: "1.0.3", url: "https://github.com/test/opentipsoi/releases/tag/v1.0.3", needsNewImage: false })]);
+    u.start("1.0.3", null);
+    await until(() => restart.mock.calls.length > 0);
+    expect(u["job"]).toMatchObject({ state: "restarting" });
+  });
+
+  it("reports both failures when the release pages cannot be read either", async () => {
+    const { u } = updater(path.join(work, "data-pages-down"), (async () => new Response("no", { status: 403 })) as unknown as typeof fetch);
+    const status = await u.check();
+    expect(status.checkError).toMatch(/GitHub answered 403 for https:\/\/api\.github\.com.*release pages: GitHub answered 403/);
+    expect(status.available).toEqual([]);
+  });
+});
+
+describe("backups", () => {
+  function backupsIn(dataDir: string, names: string[]) {
+    const dir = path.join(dataDir, "backups");
+    mkdirSync(dir, { recursive: true });
+    // Oldest first: each one a day newer than the one before.
+    names.forEach((n, i) => {
+      const file = path.join(dir, `opentipsoi-${n}.dump`);
+      writeFileSync(file, "x");
+      const when = new Date(Date.UTC(2026, 10, 1 + i));
+      utimesSync(file, when, when);
+    });
+    return () => readdirSync(dir).sort();
+  }
+
+  it("keeps the newest ones, and always the newest backup from before an update", async () => {
+    const dataDir = path.join(work, "data-keep");
+    const left = backupsIn(dataDir, ["before-1.0.1-20261101-0300", "nightly-20261102-0200", "manual-20261103-1000", "nightly-20261104-0200", "nightly-20261105-0200"]);
+    const { u } = updater(dataDir, fakeGithub({}));
+    await u.saveSettings({ backupKeep: 2 });
+    expect(left()).toEqual(["opentipsoi-before-1.0.1-20261101-0300.dump", "opentipsoi-nightly-20261104-0200.dump", "opentipsoi-nightly-20261105-0200.dump"]);
+    expect((await u.status()).backups.map((b) => b.name)).toHaveLength(3);
+  });
+
+  it("deletes one backup, and only real backup files", async () => {
+    const dataDir = path.join(work, "data-delete");
+    const left = backupsIn(dataDir, ["nightly-20261101-0200", "nightly-20261102-0200"]);
+    const { u } = updater(dataDir, fakeGithub({}));
+    expect(await u.deleteBackup("opentipsoi-nightly-20261101-0200.dump")).toBe(true);
+    expect(left()).toEqual(["opentipsoi-nightly-20261102-0200.dump"]);
+    expect(await u.deleteBackup("opentipsoi-nightly-20261101-0200.dump")).toBe(false);
+    expect(await u.deleteBackup("../state.json")).toBe(false);
+    expect(await u.deleteBackup("opentipsoi-x/../../y.dump")).toBe(false);
   });
 });

@@ -1,5 +1,18 @@
 # Changes
 
+## 1.3.2
+
+- Excel exports (daily and monthly attendance, job cards, punches) save in and out times as real
+  Excel times, shown in the company's 12-hour or 24-hour format. They now sort, filter and add up
+  as times instead of as text.
+- **Backups you can limit and delete** (Settings → Updates → Database backups): choose how many to
+  keep (14 at first), see how much space they take, and delete any one. Older backups are deleted
+  after each new one; the newest backup from before an update is always kept.
+- **Update checks keep working when GitHub's API limit is used up.** GitHub allows 60 unsigned
+  API requests an hour per internet address, which a shared connection can use up. When the API
+  refuses, OpenTipsoi reads the newest release from GitHub's public release pages instead. The
+  download is checked against its signature as before.
+
 ## 1.3.1
 
 - **12-hour clock with AM/PM**, now the default: times read "9:05 AM" and "6:30 PM" on every

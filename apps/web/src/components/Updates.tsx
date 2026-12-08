@@ -19,6 +19,8 @@ export function UpdatesSection() {
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState<string | null>(null);
   const loadedVersion = useRef<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [pendingKeep, setPendingKeep] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -190,6 +192,57 @@ export function UpdatesSection() {
             {status.nightlyBackups ? t("A backup is made every night and before every update.") : t("A backup is made before every update.")}{" "}
             {t("Download them now and then and keep them somewhere other than this server.")}
           </p>
+          <div className="inline-row backup-keep">
+            <label className="inline-field small" htmlFor="backup-keep">
+              {t("Keep the newest")}
+              <select
+                id="backup-keep"
+                value={pendingKeep ?? status.settings.backupKeep}
+                disabled={busy}
+                onChange={(e) => {
+                  const keep = Number(e.target.value);
+                  // Fewer than there are now deletes the oldest at once: ask first.
+                  if (keep < status.backups.length) setPendingKeep(keep);
+                  else void run(async () => setStatus(await api<UpdateStatus>("/api/updates/settings", { method: "PATCH", body: { backupKeep: keep } })));
+                }}
+              >
+                {[...new Set([3, 5, 7, 10, 14, 21, 30, 60, 90, status.settings.backupKeep])]
+                  .sort((a, b) => a - b)
+                  .map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
+                  ))}
+              </select>
+              {t("backups")}
+            </label>
+            {status.backups.length > 0 && (
+              <span className="muted small">{t("{n} backups now, {size} in all", { n: status.backups.length, size: size(status.backups.reduce((sum, b) => sum + b.size, 0)) })}</span>
+            )}
+          </div>
+          {pendingKeep !== null && (
+            <div className="notice waiting">
+              <p>{t("This deletes the {n} oldest backups now. They cannot be brought back.", { n: status.backups.length - pendingKeep })}</p>
+              <div className="inline-row">
+                <button
+                  className="danger"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      setStatus(await api<UpdateStatus>("/api/updates/settings", { method: "PATCH", body: { backupKeep: pendingKeep } }));
+                      setPendingKeep(null);
+                    })
+                  }
+                >
+                  {t("Keep {n} and delete the rest", { n: pendingKeep })}
+                </button>
+                <button className="quiet" onClick={() => setPendingKeep(null)}>
+                  {t("Cancel")}
+                </button>
+              </div>
+            </div>
+          )}
+          <p className="muted small">{t("Older backups are deleted after each new one. The newest backup from before an update is always kept, so that update can be undone.")}</p>
           {status.backups.length > 0 && (
             <table className="data">
               <tbody>
@@ -200,10 +253,35 @@ export function UpdatesSection() {
                     </td>
                     <td className="muted">{b.name.replace(/^opentipsoi-/, "").replace(/-\d{8}-\d{4}\.dump$/, "")}</td>
                     <td className="num">{size(b.size)}</td>
-                    <td className="num">
-                      <a href={`/api/backups/${encodeURIComponent(b.name)}`} download>
-                        {t("Download")}
-                      </a>
+                    <td className="actions">
+                      {confirmDelete === b.name ? (
+                        <>
+                          <button
+                            className="danger"
+                            disabled={busy}
+                            onClick={() =>
+                              void run(async () => {
+                                setStatus(await api<UpdateStatus>(`/api/backups/${encodeURIComponent(b.name)}`, { method: "DELETE" }));
+                                setConfirmDelete(null);
+                              })
+                            }
+                          >
+                            {t("Delete for good")}
+                          </button>{" "}
+                          <button className="quiet" onClick={() => setConfirmDelete(null)}>
+                            {t("Cancel")}
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <a href={`/api/backups/${encodeURIComponent(b.name)}`} download>
+                            {t("Download")}
+                          </a>{" "}
+                          <button className="quiet" onClick={() => setConfirmDelete(b.name)}>
+                            {t("Delete")}
+                          </button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}

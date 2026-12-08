@@ -170,8 +170,9 @@ Only when Settings → Updates says a version "needs a newer container image". T
 ## Backups
 
 With `NIGHTLY_BACKUPS=true` the app saves the database every night into
-`usb1/opentipsoi/data/backups` (14 kept), plus one before every update. Download them from
-Settings → Updates → Database backups now and then, and keep them somewhere else.
+`usb1/opentipsoi/data/backups`, plus one before every update. The newest 14 are kept; change the
+number, or delete one, under Settings → Updates → Database backups. Download them from there now
+and then, and keep them somewhere else.
 
 To restore one (this replaces everything in the database), copy it to
 `usb1/opentipsoi/pgdata/restore.dump` (WinBox Files, or scp), then:

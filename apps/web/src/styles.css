@@ -2687,3 +2687,10 @@ pre.payload {
   color: var(--ink-2);
   font-weight: 600;
 }
+
+/* Settings → Updates: how many backups to keep */
+.backup-keep {
+  align-items: center;
+  gap: 1rem;
+  margin: 0.25rem 0 0.25rem;
+}

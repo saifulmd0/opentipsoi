@@ -6,7 +6,7 @@ import { UpdateError } from "../../updates/service.js";
 import { APP_VERSION } from "../../version.js";
 import { audit, currentUser, EVERYONE, HttpError, OWNER, requireRole, type AppContext } from "../context.js";
 
-const settingsBody = z.object({ autoInstall: z.boolean(), installHour: z.number().int().min(0).max(23) }).partial().strict();
+const settingsBody = z.object({ autoInstall: z.boolean(), installHour: z.number().int().min(0).max(23), backupKeep: z.number().int().min(1).max(365) }).partial().strict();
 const installBody = z.object({ version: z.string().regex(/^\d+\.\d+\.\d+$/) }).strict();
 
 /** New versions of OpenTipsoi and database backups. Owners only, except the version number. */
@@ -52,6 +52,13 @@ export function registerUpdates(app: FastifyInstance, ctx: AppContext) {
     const backup = await wrap(() => need().backupNow());
     await audit(ctx, currentUser(req), "backup.create", "system", backup.name);
     return { backup };
+  });
+
+  app.delete("/api/backups/:name", { preHandler: requireRole(OWNER) }, async (req) => {
+    const { name } = z.object({ name: z.string() }).parse(req.params);
+    if (!(await need().deleteBackup(name))) throw new HttpError(404, "Backup not found.");
+    await audit(ctx, currentUser(req), "backup.delete", "system", name);
+    return need().status();
   });
 
   app.get("/api/backups/:name", { preHandler: requireRole(OWNER) }, async (req, reply) => {

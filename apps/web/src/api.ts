@@ -83,7 +83,7 @@ export interface UpdateStatus {
   checkedAt: string | null;
   checkError: string | null;
   failedVersions: string[];
-  settings: { autoInstall: boolean; installHour: number };
+  settings: { autoInstall: boolean; installHour: number; backupKeep: number };
   job: UpdateJob | null;
   nightlyBackups: boolean;
   backups: BackupFile[];

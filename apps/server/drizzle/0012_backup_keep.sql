@@ -1,0 +1,1 @@
+ALTER TABLE "update_settings" ADD COLUMN "backup_keep" integer DEFAULT 14 NOT NULL;

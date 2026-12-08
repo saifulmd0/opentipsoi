@@ -821,6 +821,8 @@ export const updateSettings = pgTable("update_settings", {
   /** Install new versions on their own, at `installHour` (company time). Off: owners install them. */
   autoInstall: boolean("auto_install").notNull().default(false),
   installHour: integer("install_hour").notNull().default(3),
+  /** How many database backups to keep; older ones are deleted after each new backup. */
+  backupKeep: integer("backup_keep").notNull().default(14),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

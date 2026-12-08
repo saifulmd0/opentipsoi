@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { downloadXlsx } from "../xlsx";
 import { api, type Punch } from "../api";
 import { ErrorNotice, useDevices } from "../components/common";
-import { attendLabel, dayKey, dayRange, deviceName, formatTime, verifyLabel } from "../format";
+import { attendLabel, dayKey, dayRange, deviceName, formatTime, timeCell, verifyLabel } from "../format";
 import { useT } from "../i18n";
 import { useLive } from "../live";
 
@@ -48,7 +48,7 @@ export function Punches() {
         .reverse()
         .map((p) => [
           day,
-          formatTime(p.punchedAt),
+          timeCell(p.punchedAt),
           p.deviceUserId,
           p.userName ?? "",
           attendLabel(p.attendStatus),

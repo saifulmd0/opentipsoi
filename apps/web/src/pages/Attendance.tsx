@@ -15,6 +15,7 @@ import {
   longDay,
   monthLabel,
   shortDay,
+  timeCell,
 } from "../format";
 import { useAuth } from "../auth";
 import { useT } from "../i18n";
@@ -116,8 +117,8 @@ export function DailyAttendancePage() {
         e.department ?? "",
         d.kind === "work" ? d.shiftName : "",
         d.status === "holiday" && d.holidayName ? d.holidayName : (DAY_STATUS[d.status]?.label ?? d.status),
-        d.in ? formatTime(d.in) : "",
-        d.out ? formatTime(d.out) : "",
+        timeCell(d.in),
+        timeCell(d.out),
         decimalHours(d.workedMinutes),
         d.lateMinutes,
         d.earlyLeaveMinutes,
@@ -465,8 +466,8 @@ export function JobCardPage() {
         new Date(`${d.date}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" }),
         d.kind === "work" ? d.shiftName : "",
         d.status === "holiday" && d.holidayName ? d.holidayName : (DAY_STATUS[d.status]?.label ?? d.status),
-        d.in ? formatTime(d.in) : "",
-        d.out ? formatTime(d.out) : "",
+        timeCell(d.in),
+        timeCell(d.out),
         decimalHours(d.workedMinutes),
         d.lateMinutes,
         d.earlyLeaveMinutes,

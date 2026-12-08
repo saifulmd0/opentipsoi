@@ -32,6 +32,13 @@ export interface UpdateJob {
   startedAt: string;
 }
 
+export interface UpdateSettings {
+  autoInstall: boolean;
+  installHour: number;
+  /** How many database backups to keep. */
+  backupKeep: number;
+}
+
 export interface UpdateStatus {
   currentVersion: string;
   imageVersion: string | null;
@@ -44,7 +51,7 @@ export interface UpdateStatus {
   checkError: string | null;
   /** Versions that were installed but could not start, so OpenTipsoi went back. */
   failedVersions: string[];
-  settings: { autoInstall: boolean; installHour: number };
+  settings: UpdateSettings;
   job: UpdateJob | null;
   nightlyBackups: boolean;
   backups: BackupFile[];
@@ -138,17 +145,25 @@ export class Updater {
     return null;
   }
 
-  async settings(): Promise<{ autoInstall: boolean; installHour: number }> {
+  async settings(): Promise<UpdateSettings> {
     const [row] = await this.opts.db.select().from(updateSettings).limit(1);
-    return { autoInstall: row?.autoInstall ?? false, installHour: row?.installHour ?? 3 };
+    return { autoInstall: row?.autoInstall ?? false, installHour: row?.installHour ?? 3, backupKeep: row?.backupKeep ?? 14 };
   }
 
-  async saveSettings(patch: { autoInstall?: boolean; installHour?: number }) {
+  async saveSettings(patch: Partial<UpdateSettings>) {
     const now = new Date();
     await this.opts.db
       .insert(updateSettings)
       .values({ id: 1, ...patch, updatedAt: now })
       .onConflictDoUpdate({ target: updateSettings.id, set: { ...patch, updatedAt: now } });
+    if (patch.backupKeep !== undefined) await this.limitBackups(patch.backupKeep);
+  }
+
+  /** Delete backups beyond the number to keep. */
+  private async limitBackups(keep?: number): Promise<void> {
+    if (!this.backupDir) return;
+    const deleted = await pruneBackups(this.backupDir, keep ?? (await this.settings()).backupKeep);
+    if (deleted.length) this.log.info({ deleted }, "old backups deleted");
   }
 
   private async launcherState(): Promise<LauncherState> {
@@ -184,7 +199,7 @@ export class Updater {
       settings: await this.settings(),
       job: this.job,
       nightlyBackups: !!this.opts.nightlyBackups && !!this.backupDir,
-      backups: this.backupDir ? (await listBackups(this.backupDir)).slice(0, 10) : [],
+      backups: this.backupDir ? await listBackups(this.backupDir) : [],
     };
   }
 
@@ -231,11 +246,55 @@ export class Updater {
       this.candidates = found.sort((a, b) => compareVersions(b.version, a.version));
       this.checkError = null;
     } catch (err) {
-      this.checkError = `Could not check for updates: ${(err as Error).message}`;
-      this.log.warn({ err }, "update check failed");
+      // GitHub's API allows only 60 unsigned requests an hour per internet address, which a shared
+      // connection can use up. The public release pages have no such limit: ask them instead.
+      this.log.warn({ err }, "update check through the GitHub API failed, trying the release pages");
+      try {
+        this.candidates = await this.checkReleasePages();
+        this.checkError = null;
+      } catch (err2) {
+        this.checkError = `Could not check for updates: ${(err as Error).message}; the release pages: ${(err2 as Error).message}`;
+        this.log.warn({ err: err2 }, "update check failed");
+      }
     }
     this.checkedAt = new Date();
     return this.status();
+  }
+
+/**
+   * The newest release from GitHub's public pages instead of its API: /releases/latest redirects to
+   * the newest release's tag, and its files are at /releases/download/<tag>/. Only the newest
+   * version is found this way, without its notes; the download is still checked against its signature.
+   */
+  private async checkReleasePages(): Promise<Candidate[]> {
+    const base = `https://github.com/${this.opts.repo}/releases`;
+    const res = await this.fetch(`${base}/latest`, {
+      headers: { "user-agent": `OpenTipsoi/${this.opts.currentVersion}` },
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    });
+    const tag = /\/releases\/tag\/([^/?#]+)$/.exec(res.headers.get("location") ?? "")?.[1];
+    if (!tag) throw new Error(`GitHub answered ${res.status} for ${base}/latest`);
+    const version = decodeURIComponent(tag).replace(/^v/, "");
+    if (!parseVersion(version) || compareVersions(version, this.opts.currentVersion) <= 0) return [];
+    const dl = `${base}/download/${tag}`;
+    const asset = (name: string): GithubAsset => ({ name, size: 0, browser_download_url: `${dl}/${name}` });
+    // Make sure the release has its files before offering it.
+    const manifest = await this.getJson<{ version?: string; minImageVersion?: string }>(`${dl}/release.json`);
+    if (manifest.version && manifest.version !== version) throw new Error(`release.json of ${tag} names version ${manifest.version}`);
+    const minImageVersion = manifest.minImageVersion ?? null;
+    return [
+      {
+        version,
+        notes: "",
+        publishedAt: null,
+        url: `${base}/tag/${tag}`,
+        minImageVersion,
+        needsNewImage: this.needsNewImage(minImageVersion),
+        tarball: asset(tarballName(version)),
+        signature: asset(`${tarballName(version)}.sig`),
+      },
+    ];
   }
 
   private needsNewImage(minImageVersion: string | null) {
@@ -295,7 +354,7 @@ export class Updater {
 
       this.progress("Backing up the database");
       const backup = await (this.opts.backup ?? backupDatabase)(this.opts.databaseUrl, this.backupDir!, `before-${c.version}`);
-      await pruneBackups(this.backupDir!, "before-", 5);
+      await this.limitBackups();
 
       const target = path.join(releases, c.version);
       await rm(target, { recursive: true, force: true });
@@ -351,8 +410,18 @@ export class Updater {
   async backupNow(prefix = "manual"): Promise<BackupFile> {
     if (!this.backupDir) throw new UpdateError("There is no data folder to keep backups in.");
     const b = await backupDatabase(this.opts.databaseUrl, this.backupDir, prefix);
-    if (prefix === "manual") await pruneBackups(this.backupDir, "manual", 10);
+    await this.limitBackups();
     return b;
+  }
+
+  /** Delete one backup for good. */
+  async deleteBackup(name: string): Promise<boolean> {
+    const file = this.backupPath(name);
+    if (!file) return false;
+    const st = await stat(file).catch(() => null);
+    if (!st?.isFile()) return false;
+    await rm(file, { force: true });
+    return true;
   }
 
   backupPath(name: string): string | null {
@@ -390,7 +459,7 @@ export class Updater {
         this.nightlyRunning = true;
         try {
           const b = await backupDatabase(this.opts.databaseUrl, this.backupDir, "nightly");
-          await pruneBackups(this.backupDir, "nightly", 14);
+          await this.limitBackups();
           this.log.info({ file: b.name, size: b.size }, "nightly backup saved");
         } catch (err) {
           this.log.error({ err }, "nightly backup failed");

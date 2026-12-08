@@ -13,7 +13,8 @@ What happens when a version is installed:
 
 1. The download is checked against the OpenTipsoi signing key. A download that was changed
    or damaged on the way is refused.
-2. The database is backed up into the data folder (`/data/backups`, the last 5 are kept).
+2. The database is backed up into the data folder (`/data/backups`). Settings → Updates sets how
+   many backups are kept (14 at first); the newest one from before an update is always kept.
 3. OpenTipsoi restarts into the new version, which takes under a minute. The page reloads
    by itself. Devices reconnect and send any punches they took in the meantime.
 4. If the new version cannot start, OpenTipsoi goes back to the previous one by itself,

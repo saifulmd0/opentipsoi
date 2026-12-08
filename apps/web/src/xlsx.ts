@@ -1,10 +1,16 @@
 /**
- * A small Excel (.xlsx) writer: one sheet, text and numbers, a bold header row
+ * A small Excel (.xlsx) writer: one sheet, text, numbers and times, a bold header row
  * and frozen first row. An .xlsx file is a zip of a few XML files; this writes
  * the zip uncompressed ("stored"), which every spreadsheet program reads.
  */
 
-export type Cell = string | number | null | undefined;
+/** A time of day as a real Excel time (a fraction of a day), shown as "9:05 AM" or "09:05". */
+export interface TimeCell {
+  time: number;
+  hour12: boolean;
+}
+
+export type Cell = string | number | TimeCell | null | undefined;
 
 const CRC_TABLE = (() => {
   const t = new Uint32Array(256);
@@ -95,7 +101,7 @@ function columnName(i: number): string {
 /** The bytes of an .xlsx file with one sheet. The first row is the header. */
 export function xlsx(rows: Cell[][], sheetName = "Sheet1"): Uint8Array {
   const enc = new TextEncoder();
-  const widths = (rows[0] ?? []).map((_, c) => Math.min(60, Math.max(8, ...rows.slice(0, 200).map((r) => String(r[c] ?? "").length + 2))));
+  const widths = (rows[0] ?? []).map((_, c) => Math.min(60, Math.max(8, ...rows.slice(0, 200).map((r) => (typeof r[c] === "object" && r[c] ? 10 : String(r[c] ?? "").length + 2)))));
   const sheetRows = rows
     .map((row, r) => {
       const cells = row
@@ -104,6 +110,8 @@ export function xlsx(rows: Cell[][], sheetName = "Sheet1"): Uint8Array {
           const ref = `${columnName(c)}${r + 1}`;
           const style = r === 0 ? ' s="1"' : "";
           if (typeof v === "number" && Number.isFinite(v)) return `<c r="${ref}"${style}><v>${v}</v></c>`;
+          // Times are numbers with a time format, so Excel sorts and adds them as times.
+          if (typeof v === "object") return `<c r="${ref}" s="${v.hour12 ? 2 : 3}"><v>${v.time}</v></c>`;
           return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${escapeXml(String(v))}</t></is></c>`;
         })
         .join("");
@@ -120,7 +128,7 @@ export function xlsx(rows: Cell[][], sheetName = "Sheet1"): Uint8Array {
     "xl/_rels/workbook.xml.rels":
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
     "xl/styles.xml":
-      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="h:mm AM/PM"/><numFmt numFmtId="165" formatCode="hh:mm"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>',
     "xl/worksheets/sheet1.xml": `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths
       .map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`)
       .join("")}</cols><sheetData>${sheetRows}</sheetData></worksheet>`,

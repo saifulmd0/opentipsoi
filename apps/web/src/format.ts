@@ -1,3 +1,4 @@
+import type { TimeCell } from "./xlsx";
 /** The company's time zone. Becomes a setting in Phase 1. */
 export const TIME_ZONE = "Asia/Dhaka";
 
@@ -23,6 +24,14 @@ const dayKeyFmt = new Intl.DateTimeFormat("en-CA", { timeZone: TIME_ZONE, year: 
 
 /** A moment's time of day in the company's zone: "9:05 PM" or "21:05". */
 export const formatTime = (iso: string | null) => (iso ? timeFmts[timeFormat].format(new Date(iso)).replace(/\u202f/g, " ") : "—");
+
+/** A moment's time of day for Excel: a real time value, shown in the company's 12-hour or 24-hour format. */
+export function timeCell(iso: string | null): TimeCell | "" {
+  if (!iso) return "";
+  const parts = timeFmts["24h"].formatToParts(new Date(iso));
+  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
+  return { time: (get("hour") * 60 + get("minute")) / 1440, hour12: timeFormat === "12h" };
+}
 
 /** A stored "HH:MM" (24-hour, as shifts and settings keep it) in the company's format: "21:05" → "9:05 PM". */
 export function formatClock(hhmm: string): string {
