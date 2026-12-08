@@ -1,5 +1,11 @@
 # Changes
 
+## 1.3.3
+
+- Sign out and the language switch stay readable when the pointer is over them, in the sidebar
+  and in the employee portal (they turned white on a light background).
+- A "What's new" link next to the version in the sidebar opens this list of changes.
+
 ## 1.3.2
 
 - Excel exports (daily and monthly attendance, job cards, punches) save in and out times as real

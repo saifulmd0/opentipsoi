@@ -25,6 +25,7 @@ export const bn: Record<string, string> = {
   "Reconnecting": "আবার সংযোগ হচ্ছে",
   "Sign out": "সাইন আউট",
   "Version {version}": "সংস্করণ {version}",
+  "What's new": "নতুন কী এসেছে",
   // Common words
   "Name": "নাম",
   "Number": "নম্বর",

@@ -210,7 +210,14 @@ export function StaffShell({ children }: { children: ReactNode }) {
             </button>
             <LangSwitch />
           </div>
-          {version && <span className="side-version">{t("Version {version}", { version })}</span>}
+          {version && (
+            <span className="side-version">
+              {t("Version {version}", { version })} ·{" "}
+              <a href="https://github.com/saifulmd0/opentipsoi/blob/main/docs/CHANGELOG.md" target="_blank" rel="noreferrer">
+                {t("What's new")}
+              </a>
+            </span>
+          )}
         </div>
       </aside>
       <main>{children}</main>

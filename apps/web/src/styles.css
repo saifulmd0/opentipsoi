@@ -234,8 +234,11 @@ a {
   color: var(--forest-ink);
   padding-inline: 0;
 }
+/* The light hover of quiet buttons would turn these white on white in the dark sidebar. */
 .side-foot button.quiet:hover:not(:disabled) {
   border-color: transparent;
+  background: transparent;
+  color: #fff;
   text-decoration: underline;
 }
 .side-foot .status {
@@ -244,8 +247,15 @@ a {
 .side-foot .side-version {
   color: var(--forest-dim);
   font-size: 0.72rem;
-  opacity: 0.8;
   padding-bottom: 0.5rem;
+}
+.side-foot .side-version a {
+  color: var(--forest-dim);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.side-foot .side-version a:hover {
+  color: #fff;
 }
 
 /* Narrow screens: the sidebar becomes a top bar with a menu button. */
@@ -355,6 +365,8 @@ a {
 }
 .topbar-end button.quiet:hover:not(:disabled) {
   border-color: var(--forest-2);
+  background: var(--forest-2);
+  color: #fff;
 }
 
 main {
