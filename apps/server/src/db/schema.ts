@@ -6,6 +6,7 @@ import {
   bigint,
   boolean,
   customType,
+  doublePrecision,
   index,
   integer,
   numeric,
@@ -127,6 +128,9 @@ export const deviceUsers = pgTable(
 
 /** How times of day are written. */
 export const TIME_FORMATS = ["12h", "24h"] as const;
+/** Punching from the employee portal: not allowed, waits for approval, or counts at once. */
+export const PORTAL_PUNCH_MODES = ["off", "approval", "auto"] as const;
+export type PortalPunchMode = (typeof PORTAL_PUNCH_MODES)[number];
 export type TimeFormat = (typeof TIME_FORMATS)[number];
 
 /** Single row (id = 1) with company-wide settings. */
@@ -136,6 +140,10 @@ export const companySettings = pgTable("company_settings", {
   timeZone: text("time_zone").notNull().default("Asia/Dhaka"),
   /** How times are shown: "12h" (9:30 PM) or "24h" (21:30). */
   timeFormat: text("time_format", { enum: TIME_FORMATS }).notNull().default("12h"),
+  /** Employees can punch from their portal when a device cannot be used. */
+  portalPunch: text("portal_punch", { enum: PORTAL_PUNCH_MODES }).notNull().default("approval"),
+  /** Time out between punches during the day (11:00 out, 12:00 back) is not counted as worked. */
+  deductTimeAway: boolean("deduct_time_away").notNull().default(true),
   /** Owners, admins and HR must turn on two-step sign-in before they can use OpenTipsoi. */
   requireStaffTwoFactor: boolean("require_staff_two_factor").notNull().default(false),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -390,6 +398,8 @@ export const holidays = pgTable(
 );
 
 export const CORRECTION_STATUSES = ["pending", "approved", "rejected"] as const;
+/** hand: added by staff for someone. portal: the employee punched from their portal. */
+export const CORRECTION_SOURCES = ["hand", "portal"] as const;
 
 /**
  * A punch added by hand (a forgotten punch, work outside the office). It counts
@@ -412,6 +422,13 @@ export const attendanceCorrections = pgTable(
     decidedByName: text("decided_by_name"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decisionNote: text("decision_note"),
+    source: text("source", { enum: CORRECTION_SOURCES }).notNull().default("hand"),
+    /** Portal punches: where the phone was, if the employee allowed it. */
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    accuracyMeters: integer("accuracy_meters"),
+    /** Portal punches: the internet address it came from. */
+    ip: text("ip"),
   },
   (t) => [index("corrections_employee_at_idx").on(t.employeeId, t.at), index("corrections_status_idx").on(t.status)],
 );
@@ -917,4 +934,37 @@ export const webhookDeliveries = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("webhook_deliveries_due_idx").on(t.status, t.nextAttemptAt), index("webhook_deliveries_hook_idx").on(t.webhookId, t.id)],
+);
+
+/* ------------------------------------------------------------------ */
+/* Push alerts: notifications on phones and computers, app open or not */
+/* ------------------------------------------------------------------ */
+
+/** This server's own key pair for Web Push (VAPID), made the first time it is needed. One row. */
+export const pushKeys = pgTable("push_keys", {
+  id: integer("id").primaryKey().default(1),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** A browser or installed app that asked for punch alerts, for one staff account. */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: serial("id").primaryKey(),
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Where the browser's push service takes the alerts. */
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    /** Language of the alerts on this device. */
+    lang: text("lang", { enum: ["en", "bn"] }).notNull().default("en"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSentAt: timestamp("last_sent_at", { withTimezone: true }),
+  },
+  (t) => [index("push_subscriptions_user_idx").on(t.userId)],
 );

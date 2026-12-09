@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { downloadXlsx } from "../xlsx";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, type AttendanceDay, type DailyAttendance, type JobCard, type MonthlyAttendance } from "../api";
-import { AttendanceNav, DayBadge, ScopeFilters, useReloadOnPunch } from "../components/attendance";
+import { AttendanceNav, DayBadge, LiveWorked, PunchTimes, punchesText, ScopeFilters, useReloadOnPunch } from "../components/attendance";
 import { ErrorNotice, useOrg, Avatar } from "../components/common";
 import {
   addDaysKey,
@@ -39,6 +39,7 @@ function flagsText(d: AttendanceDay): string {
   if (d.earlyLeave) notes.push("Left early");
   if (d.halfDay) notes.push("Half day");
   if (d.manual) notes.push("Hand-added punch");
+  if (d.portal) notes.push("Punched from the portal");
   if (d.rostered) notes.push("Roster change");
   if (d.leave) notes.push(`${d.leave.half ? "Half day " : ""}${d.leave.name}`);
   return notes.join("; ");
@@ -108,7 +109,7 @@ export function DailyAttendancePage() {
 
   function exportCsv() {
     downloadXlsx(`attendance-${date}.csv`, [
-      ["Date", "Employee number", "Name", "Name (Bangla)", "Department", "Shift", "Status", "In", "Out", "Worked (hours)", "Late (minutes)", "Left early (minutes)", "Overtime (hours)", "Notes"],
+      ["Date", "Employee number", "Name", "Name (Bangla)", "Department", "Shift", "Status", "In", "Out", "Worked (hours)", "Away (hours)", "Late (minutes)", "Left early (minutes)", "Overtime (hours)", "Every punch", "Notes"],
       ...shown.map(({ employee: e, day: d }) => [
         date,
         e.code,
@@ -120,9 +121,11 @@ export function DailyAttendancePage() {
         timeCell(d.in),
         timeCell(d.out),
         decimalHours(d.workedMinutes),
+        decimalHours(d.awayMinutes),
         d.lateMinutes,
         d.earlyLeaveMinutes,
         decimalHours(d.overtimeMinutes),
+        punchesText(d),
         flagsText(d),
       ]),
     ]);
@@ -185,6 +188,7 @@ export function DailyAttendancePage() {
               <th className="num">{t("In")}</th>
               <th className="num">{t("Out")}</th>
               <th className="num">{t("Worked")}</th>
+              <th className="num">{t("Away")}</th>
               <th className="num">{t("Late")}</th>
               <th className="num">{t("Overtime")}</th>
               <th>{t("Status")}</th>
@@ -196,7 +200,7 @@ export function DailyAttendancePage() {
           <tbody>
             {data && shown.length === 0 && (
               <tr>
-                <td colSpan={9} className="empty">
+                <td colSpan={10} className="empty">
                   {data.rows.length === 0 ? (
                     <>
                       {t("No employees yet.")} <Link to="/employees">{t("Add them")}</Link> {t("or import them from a device.")}
@@ -224,9 +228,16 @@ export function DailyAttendancePage() {
                   </div>
                 </td>
                 <td className="muted small">{d.kind === "work" && (<>{d.shiftName} <span className="nowrap">{formatTime(d.expectedIn)}</span></>)}</td>
-                <td className="num">{d.in ? formatTime(d.in) : ""}</td>
-                <td className="num">{d.out ? formatTime(d.out) : ""}</td>
-                <td className="num">{formatMinutes(d.workedMinutes)}</td>
+                <td className="num">
+                  <PunchTimes day={d} side="in" />
+                </td>
+                <td className="num">
+                  <PunchTimes day={d} side="out" />
+                </td>
+                <td className="num">
+                  <LiveWorked day={d} />
+                </td>
+                <td className="num">{formatMinutes(d.awayMinutes)}</td>
                 <td className="num">{formatMinutes(d.lateMinutes)}</td>
                 <td className="num">{formatMinutes(d.overtimeMinutes)}</td>
                 <td>
@@ -291,7 +302,7 @@ export function MonthlyAttendancePage() {
   function exportCsv() {
     if (!data) return;
     downloadXlsx(`attendance-${month}.csv`, [
-      ["Month", "Employee number", "Name", "Name (Bangla)", "Department", "Working days", "Present", "Late", "Absent", "Leave (paid)", "Leave (unpaid)", "Half days", "Missed punches", "Left early", "Days off", "Holidays", "Worked days off", "Worked (hours)", "Overtime (hours)", "Late (minutes)"],
+      ["Month", "Employee number", "Name", "Name (Bangla)", "Department", "Working days", "Present", "Late", "Absent", "Leave (paid)", "Leave (unpaid)", "Half days", "Missed punches", "Left early", "Days off", "Holidays", "Worked days off", "Worked (hours)", "Away (hours)", "Overtime (hours)", "Late (minutes)"],
       ...data.rows.map(({ employee: e, totals: t }) => [
         month,
         e.code,
@@ -311,6 +322,7 @@ export function MonthlyAttendancePage() {
         t.holiday,
         t.workedOff,
         decimalHours(t.workedMinutes),
+        decimalHours(t.awayMinutes),
         decimalHours(t.overtimeMinutes),
         t.lateMinutes,
       ]),
@@ -459,7 +471,7 @@ export function JobCardPage() {
   function exportCsv() {
     if (!card) return;
     downloadXlsx(`job-card-${card.employee.code}-${month}.csv`, [
-      ["Date", "Day", "Shift", "Status", "In", "Out", "Worked (hours)", "Late (minutes)", "Left early (minutes)", "Overtime (hours)", "Notes"],
+      ["Date", "Day", "Shift", "Status", "In", "Out", "Worked (hours)", "Away (hours)", "Late (minutes)", "Left early (minutes)", "Overtime (hours)", "Every punch", "Notes"],
       ...card.days.map((d) => [
         d.date,
         // Exports stay in English whatever the interface language.
@@ -469,9 +481,11 @@ export function JobCardPage() {
         timeCell(d.in),
         timeCell(d.out),
         decimalHours(d.workedMinutes),
+        decimalHours(d.awayMinutes),
         d.lateMinutes,
         d.earlyLeaveMinutes,
         decimalHours(d.overtimeMinutes),
+        punchesText(d),
         flagsText(d),
       ]),
     ]);
@@ -557,6 +571,12 @@ export function JobCardPage() {
               <dt>{tr("Worked")}</dt>
               <dd>{formatMinutes(t.workedMinutes) || "0h"}</dd>
             </div>
+            {t.awayMinutes > 0 && (
+              <div>
+                <dt>{tr("Away")}</dt>
+                <dd>{formatMinutes(t.awayMinutes)}</dd>
+              </div>
+            )}
             <div>
               <dt>{tr("Overtime")}</dt>
               <dd>{formatMinutes(t.overtimeMinutes) || "0h"}</dd>
@@ -572,6 +592,7 @@ export function JobCardPage() {
                   <th className="num">{tr("In")}</th>
                   <th className="num">{tr("Out")}</th>
                   <th className="num">{tr("Worked")}</th>
+                  <th className="num">{tr("Away")}</th>
                   <th className="num">{tr("Late")}</th>
                   <th className="num">{tr("Left early")}</th>
                   <th className="num">{tr("Overtime")}</th>
@@ -590,9 +611,16 @@ export function JobCardPage() {
                       </Link>
                     </td>
                     <td className="muted small">{d.kind === "work" ? d.shiftName : ""}</td>
-                    <td className="num">{d.in ? formatTime(d.in) : ""}</td>
-                    <td className="num">{d.out ? formatTime(d.out) : ""}</td>
-                    <td className="num">{formatMinutes(d.workedMinutes)}</td>
+                    <td className="num">
+                      <PunchTimes day={d} side="in" />
+                    </td>
+                    <td className="num">
+                      <PunchTimes day={d} side="out" />
+                    </td>
+                    <td className="num">
+                      <LiveWorked day={d} />
+                    </td>
+                    <td className="num">{formatMinutes(d.awayMinutes)}</td>
                     <td className="num">{formatMinutes(d.lateMinutes)}</td>
                     <td className="num">{formatMinutes(d.earlyLeaveMinutes)}</td>
                     <td className="num">{formatMinutes(d.overtimeMinutes)}</td>

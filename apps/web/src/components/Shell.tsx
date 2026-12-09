@@ -3,6 +3,7 @@ import { api } from "../api";
 import { NavLink, useLocation } from "react-router-dom";
 import { useAuth } from "../auth";
 import { LangSwitch, useT } from "../i18n";
+import { InstallApp } from "../install";
 import { useLiveStatus } from "../live";
 import { usePendingLeave } from "../pages/Leave";
 import { usePayrollAccess } from "../pages/Payroll";
@@ -210,6 +211,7 @@ export function StaffShell({ children }: { children: ReactNode }) {
             </button>
             <LangSwitch />
           </div>
+          <InstallApp className="side-install" />
           {version && (
             <span className="side-version">
               {t("Version {version}", { version })} ·{" "}

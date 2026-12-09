@@ -1,17 +1,19 @@
-import { and, asc, desc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import { addToTotals, emptyTotals } from "../../attendance/engine.js";
 import { computeAttendance, employeesInPeriod } from "../../attendance/service.js";
-import { DAY_KEY, monthRange } from "../../attendance/time.js";
+import { DOUBLE_TAP_MS } from "../../attendance/engine.js";
+import { DAY_KEY, monthRange, zonedTime } from "../../attendance/time.js";
 import { hashPassword, temporaryPassword } from "../../auth/password.js";
 import { deleteUserSessions } from "../../auth/sessions.js";
-import { departments, designations, employees, leaveRequests, leaveTypes, payrollRuns, payslips, users } from "../../db/schema.js";
+import { attendanceCorrections, companySettings, departments, designations, employees, leaveRequests, leaveTypes, payrollRuns, payslips, users } from "../../db/schema.js";
 import { checkLeaveRequest, leaveBalances, personDates } from "../../leave/service.js";
 import { getPayrollSettings } from "../../payroll/service.js";
 import { notify } from "../../notify/service.js";
 import { audit, currentUser, EVERYONE, HttpError, notFound, requireRole, type AppContext } from "../context.js";
 import { portalAddress } from "./auth.js";
+import { emitCorrection } from "./attendance.js";
 import { companyToday, createLeaveRequest, requestBody, selectRequests } from "./leave.js";
 
 const idParams = z.object({ id: z.coerce.number().int().positive() });
@@ -36,6 +38,16 @@ const profileBody = z
     emergencyName: z.string().trim().max(100),
     emergencyRelation: z.string().trim().max(50),
     emergencyPhone: z.string().trim().max(30),
+  })
+  .partial()
+  .strict();
+
+/** Where the phone was, if the employee allowed the browser to tell. */
+const punchBody = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracy: z.number().min(0).max(1_000_000),
   })
   .partial()
   .strict();
@@ -136,7 +148,8 @@ export function registerPortal(app: FastifyInstance, ctx: AppContext) {
       .select({ id: employees.id })
       .from(employees)
       .where(and(eq(employees.managerId, id), eq(employees.status, "active")));
-    return { ...me, managerName: manager?.nameEn ?? null, teamSize: team.length };
+    const [company] = await db.select({ portalPunch: companySettings.portalPunch }).from(companySettings).limit(1);
+    return { ...me, managerName: manager?.nameEn ?? null, teamSize: team.length, portalPunch: company?.portalPunch ?? "approval" };
   });
 
   app.patch("/api/me", employee, async (req) => {
@@ -157,7 +170,69 @@ export function registerPortal(app: FastifyInstance, ctx: AppContext) {
     const { from, to } = monthRange(m);
     const result = await computeAttendance(db, { from, to, employeeIds: [id] });
     const days = result.days.get(id) ?? [];
-    return { month: m, today, days, totals: days.reduce(addToTotals, emptyTotals()) };
+    // Punches added for me that still wait for approval: they do not count yet.
+    const pending = await db
+      .select({ id: attendanceCorrections.id, at: attendanceCorrections.at, source: attendanceCorrections.source })
+      .from(attendanceCorrections)
+      .where(
+        and(
+          eq(attendanceCorrections.employeeId, id),
+          eq(attendanceCorrections.status, "pending"),
+          gte(attendanceCorrections.at, zonedTime(from, -12 * 60, result.timeZone)),
+          lte(attendanceCorrections.at, zonedTime(to, 36 * 60, result.timeZone)),
+        ),
+      )
+      .orderBy(asc(attendanceCorrections.at));
+    return { month: m, today, days, totals: days.reduce(addToTotals, emptyTotals()), pending };
+  });
+
+  /**
+   * Punch from the portal, for when no device can be used (a power cut, a broken
+   * device). It is saved as a punch added for the employee, marked as from the
+   * portal, and counts once approved, or at once if the company allows that.
+   */
+  app.post("/api/me/punch", employee, async (req) => {
+    const id = myEmployeeId(req);
+    const me = currentUser(req);
+    const body = punchBody.parse(req.body ?? {});
+    const [company] = await db.select({ portalPunch: companySettings.portalPunch }).from(companySettings).limit(1);
+    const mode = company?.portalPunch ?? "approval";
+    if (mode === "off") throw new HttpError(403, "Punching from the portal is turned off. Ask HR.", "portal_punch_off");
+    const now = new Date();
+    const [last] = await db
+      .select({ at: attendanceCorrections.at })
+      .from(attendanceCorrections)
+      .where(and(eq(attendanceCorrections.employeeId, id), eq(attendanceCorrections.source, "portal"), ne(attendanceCorrections.status, "rejected")))
+      .orderBy(desc(attendanceCorrections.at))
+      .limit(1);
+    if (last && now.getTime() - last.at.getTime() < DOUBLE_TAP_MS) {
+      throw new HttpError(409, "You punched less than two minutes ago. That punch is saved.", "double_punch");
+    }
+    const [person] = await db.select({ nameEn: employees.nameEn, nameBn: employees.nameBn }).from(employees).where(eq(employees.id, id));
+    const auto = mode === "auto";
+    const located = body.latitude !== undefined && body.longitude !== undefined;
+    const [row] = await db
+      .insert(attendanceCorrections)
+      .values({
+        employeeId: id,
+        at: now,
+        reason: "Punched from the portal",
+        source: "portal",
+        status: auto ? "approved" : "pending",
+        requestedBy: me.id,
+        requestedByName: person?.nameEn ?? me.name,
+        ...(auto ? { decidedByName: "Approved automatically", decidedAt: now } : {}),
+        latitude: located ? body.latitude : null,
+        longitude: located ? body.longitude : null,
+        accuracyMeters: located && body.accuracy !== undefined ? Math.round(body.accuracy) : null,
+        ip: req.ip,
+      })
+      .returning();
+    await audit(ctx, me, "correction.portal_punch", "correction", row!.id, { at: now.toISOString(), status: row!.status, located });
+    void emitCorrection(ctx, "correction.created", row!.id);
+    ctx.push?.portalPunch({ id: row!.id, nameEn: person?.nameEn ?? me.name, nameBn: person?.nameBn ?? null, at: now, pending: row!.status === "pending" });
+    ctx.live.publish({ type: "portal_punch", punch: { id: row!.id, employeeId: id, employeeName: person?.nameEn ?? me.name, at: now.toISOString(), status: row!.status } });
+    return { id: row!.id, at: now.toISOString(), status: row!.status };
   });
 
   app.get("/api/me/leave", employee, async (req) => {

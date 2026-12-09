@@ -8,6 +8,7 @@ import { buildApi } from "./http/api.js";
 import { LiveEvents, wireLiveEvents } from "./live.js";
 import { Integrations } from "./integrations/service.js";
 import { startNotifier } from "./notify/service.js";
+import { PushAlerts } from "./notify/push.js";
 import { DEFAULT_UPDATE_REPO } from "./updates/key.js";
 import { RESTART_EXIT_CODE } from "./updates/restart.js";
 import { Updater } from "./updates/service.js";
@@ -43,6 +44,8 @@ wireLiveEvents(gateway, store, live, logger);
 
 const integrations = new Integrations({ db, logger: logger.child({ component: "integrations" }), secret: config.ADMIN_API_TOKEN });
 integrations.wireGateway(gateway);
+const push = new PushAlerts({ db, logger: logger.child({ component: "push" }) });
+push.wireGateway(gateway);
 
 const underLauncher = process.env.OPENTIPSOI_LAUNCHER === "1";
 const updater = new Updater({
@@ -72,6 +75,7 @@ const api = buildApi({
   trustProxy: config.TRUST_PROXY,
   updater,
   integrations,
+  push,
 });
 const stopNotifier = startNotifier({ db, logger, adminToken: config.ADMIN_API_TOKEN, gateway });
 const sessionCleanup = setInterval(() => void purgeExpiredSessions(db).catch(() => undefined), 3_600_000);

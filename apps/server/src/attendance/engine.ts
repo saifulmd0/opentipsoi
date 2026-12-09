@@ -3,7 +3,9 @@
  *
  * Every punch is just a moment: the device's own In/Out label is ignored, because
  * the P205 picks it from the time of day. A person's first punch of a day is their
- * arrival and the last one their departure.
+ * arrival and the last one their departure. In between, punches go out and in by
+ * turn: 10:00 in, 11:00 out, 12:00 back in, 20:00 out. The time between going out
+ * and coming back (here an hour) is time away, which can be left out of the hours worked.
  *
  * Which day a punch belongs to: each day owns the time from a boundary before its
  * shift to the boundary before the next day's shift. The boundary sits halfway
@@ -76,6 +78,13 @@ export interface PunchMoment {
   at: Date;
   /** Added by hand through an approved correction. */
   manual: boolean;
+  /** Punched from the employee portal (and approved). */
+  portal?: boolean;
+}
+
+export interface EvaluateOptions {
+  /** Leave time away during the day out of the hours worked and overtime. */
+  deductTimeAway?: boolean;
 }
 
 export interface DayResult {
@@ -90,8 +99,10 @@ export interface DayResult {
   expectedOut: string | null;
   in: string | null;
   out: string | null;
-  punches: { at: string; manual: boolean }[];
+  punches: { at: string; manual: boolean; portal: boolean }[];
   workedMinutes: number;
+  /** Time out between punches during the day: from going out to coming back. */
+  awayMinutes: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
   overtimeMinutes: number;
@@ -101,10 +112,12 @@ export interface DayResult {
   halfDay: boolean;
   /** Arrival or departure is missing once the day is over. */
   missedPunch: boolean;
-  /** Arrived and has not punched out yet (today only). */
+  /** Arrived and has not punched out yet (today only). Worked minutes then count up to now. */
   stillIn: boolean;
   /** At least one punch came from an approved correction. */
   manual: boolean;
+  /** At least one punch came from the employee portal. */
+  portal: boolean;
 }
 
 /** Punches this close to the one before are a double tap and are ignored. */
@@ -196,6 +209,7 @@ function withoutDoubleTaps(punches: PunchMoment[]): PunchMoment[] {
     const last = kept[kept.length - 1];
     if (last && p.at.getTime() - last.at.getTime() < DOUBLE_TAP_MS) {
       if (p.manual) last.manual = true;
+      if (p.portal) last.portal = true;
       continue;
     }
     kept.push({ ...p });
@@ -205,7 +219,7 @@ function withoutDoubleTaps(punches: PunchMoment[]): PunchMoment[] {
 
 const minutes = (ms: number) => Math.max(0, Math.floor(ms / MINUTE));
 
-export function evaluateDay(plan: DayPlan, punches: PunchMoment[], window: { start: Date; end: Date }, now: Date): DayResult {
+export function evaluateDay(plan: DayPlan, punches: PunchMoment[], window: { start: Date; end: Date }, now: Date, options: EvaluateOptions = {}): DayResult {
   const list = withoutDoubleTaps(punches);
   const isWork = plan.kind === "work";
   const base: DayResult = {
@@ -220,8 +234,9 @@ export function evaluateDay(plan: DayPlan, punches: PunchMoment[], window: { sta
     expectedOut: isWork ? plan.end.toISOString() : null,
     in: null,
     out: null,
-    punches: list.map((p) => ({ at: p.at.toISOString(), manual: p.manual })),
+    punches: list.map((p) => ({ at: p.at.toISOString(), manual: p.manual, portal: !!p.portal })),
     workedMinutes: 0,
+    awayMinutes: 0,
     lateMinutes: 0,
     earlyLeaveMinutes: 0,
     overtimeMinutes: 0,
@@ -232,9 +247,10 @@ export function evaluateDay(plan: DayPlan, punches: PunchMoment[], window: { sta
     missedPunch: false,
     stillIn: false,
     manual: list.some((p) => p.manual),
+    portal: list.some((p) => p.portal),
   };
 
-  if (plan.kind === "not_employed") return { ...base, punches: [], manual: false, status: "not_employed" };
+  if (plan.kind === "not_employed") return { ...base, punches: [], manual: false, portal: false, status: "not_employed" };
   const fullLeave = plan.leave && plan.leave.half === null;
 
   const windowOver = now >= window.end;
@@ -265,7 +281,18 @@ export function evaluateDay(plan: DayPlan, punches: PunchMoment[], window: { sta
   const stillIn = !windowOver && odd && arrival !== null;
   if (stillIn) departure = null;
 
-  const worked = arrival && departure ? minutes(departure.getTime() - arrival.getTime()) : 0;
+  // Going out and coming back: punches 2 and 3, 4 and 5, and so on.
+  let awayMs = 0;
+  for (let i = 1; i + 1 < list.length; i += 2) awayMs += list[i + 1]!.at.getTime() - list[i]!.at.getTime();
+  const deduct = !!options.deductTimeAway;
+  // The stretches inside: from each arrival to the next time out.
+  const inside: [number, number][] = [];
+  if (arrival && departure) {
+    if (deduct && list.length > 2) {
+      for (let i = 0; i + 1 < list.length; i += 2) inside.push([list[i]!.at.getTime(), list[i + 1]!.at.getTime()]);
+    } else inside.push([arrival.getTime(), departure.getTime()]);
+  }
+  let worked = arrival && departure ? minutes(departure.getTime() - arrival.getTime() - (deduct ? awayMs : 0)) : 0;
 
   let late = false;
   let lateMinutes = 0;
@@ -288,9 +315,18 @@ export function evaluateDay(plan: DayPlan, punches: PunchMoment[], window: { sta
     }
   }
 
+  // In right now: worked so far, up to this minute. Screens keep counting from here.
+  if (stillIn && arrival) {
+    const since = list[list.length - 1]!.at.getTime();
+    let done = 0;
+    for (let i = 0; i + 1 < list.length; i += 2) done += list[i + 1]!.at.getTime() - list[i]!.at.getTime();
+    worked = deduct ? minutes(done + Math.max(0, now.getTime() - since)) : minutes(now.getTime() - arrival.getTime());
+  }
+
   let overtimeMinutes = 0;
   if (plan.shift.overtime && arrival && departure) {
-    const raw = isWork ? minutes(departure.getTime() - Math.max(plan.end.getTime(), arrival.getTime())) : worked;
+    // On a working day, the time inside after the shift ends.
+    const raw = isWork ? minutes(inside.reduce((sum, [from, to]) => sum + Math.max(0, to - Math.max(from, plan.end.getTime())), 0)) : worked;
     if (raw >= plan.shift.overtimeMinimumMinutes) {
       const step = plan.shift.overtimeRoundingMinutes;
       overtimeMinutes = step > 0 ? Math.floor(raw / step) * step : raw;
@@ -303,6 +339,7 @@ export function evaluateDay(plan: DayPlan, punches: PunchMoment[], window: { sta
     in: arrival?.toISOString() ?? null,
     out: departure?.toISOString() ?? null,
     workedMinutes: worked,
+    awayMinutes: minutes(awayMs),
     lateMinutes,
     earlyLeaveMinutes,
     overtimeMinutes,
@@ -332,6 +369,7 @@ export interface Totals {
   paidLeave: number;
   unpaidLeave: number;
   workedMinutes: number;
+  awayMinutes: number;
   overtimeMinutes: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
@@ -353,6 +391,7 @@ export function emptyTotals(): Totals {
     paidLeave: 0,
     unpaidLeave: 0,
     workedMinutes: 0,
+    awayMinutes: 0,
     overtimeMinutes: 0,
     lateMinutes: 0,
     earlyLeaveMinutes: 0,
@@ -378,6 +417,7 @@ export function addToTotals(t: Totals, d: DayResult): Totals {
   if (d.missedPunch) t.missedPunch++;
   if (d.earlyLeave) t.earlyLeave++;
   t.workedMinutes += d.workedMinutes;
+  t.awayMinutes += d.awayMinutes;
   t.overtimeMinutes += d.overtimeMinutes;
   t.lateMinutes += d.lateMinutes;
   t.earlyLeaveMinutes += d.earlyLeaveMinutes;

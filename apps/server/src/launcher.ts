@@ -114,7 +114,7 @@ function main() {
     log(`starting OpenTipsoi ${pick.version}${pick.downloaded ? " (installed update)" : ""}`);
     const startedAt = Date.now();
     let ready = false;
-    const c = spawn(process.execPath, ["--enable-source-maps", entry(pick.dir)], {
+    const c = spawn(process.execPath, [entry(pick.dir)], {
       stdio: ["inherit", "inherit", "inherit", "ipc"],
       env: {
         ...process.env,

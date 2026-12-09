@@ -214,7 +214,22 @@ export function CorrectionsPage() {
                   <td className="nowrap">
                     {formatDate(c.at)} <strong>{formatTime(c.at)}</strong>
                   </td>
-                  <td>{c.reason}</td>
+                  <td>
+                    {c.source === "portal" ? <span className="tone info">{t("Punched from the portal")}</span> : c.reason}
+                    {c.source === "portal" && (
+                      <div className="muted small">
+                        {c.latitude !== null && c.longitude !== null ? (
+                          <a href={`https://www.openstreetmap.org/?mlat=${c.latitude}&mlon=${c.longitude}#map=17/${c.latitude}/${c.longitude}`} target="_blank" rel="noreferrer">
+                            {t("Where it was")}
+                          </a>
+                        ) : (
+                          t("No location")
+                        )}
+                        {c.accuracyMeters !== null && ` (±${c.accuracyMeters} m)`}
+                        {c.ip && <span> · {c.ip}</span>}
+                      </div>
+                    )}
+                  </td>
                   <td className="small">
                     {c.requestedByName}
                     <div className="muted">{timeAgo(c.requestedAt)}</div>

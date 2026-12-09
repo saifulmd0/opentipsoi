@@ -7,6 +7,7 @@ import { PgDeviceStore } from "../src/db/pg-store.js";
 import { devices, punches } from "../src/db/schema.js";
 import { DeviceGateway } from "../src/devices/gateway.js";
 import { buildApi } from "../src/http/api.js";
+import { PushAlerts } from "../src/notify/push.js";
 import { LiveEvents, wireLiveEvents } from "../src/live.js";
 import { codeAt, currentStep } from "../src/auth/totp.js";
 import { runScheduledAlerts, transport } from "../src/notify/service.js";
@@ -28,6 +29,9 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
   let ownerCookie = "";
   let db: Database;
   let integrations: Integrations;
+  // Push alerts go to this list instead of a real push service.
+  const pushed: { endpoint: string; message: { title: string; body: string; url: string } }[] = [];
+  let pushFails: number | null = null;
 
   beforeAll(async () => {
     const fresh = await freshDatabase();
@@ -42,7 +46,17 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
     wireLiveEvents(gateway, store, live, logger);
     integrations = new Integrations({ db, logger, secret: SETUP_KEY, allowLoopback: true });
     integrations.wireGateway(gateway);
-    app = buildApi({ db, gateway, store, live, logger, adminToken: SETUP_KEY, integrations });
+    const push = new PushAlerts({
+      db,
+      logger,
+      send: (async (sub: { endpoint: string }, payload: string) => {
+        if (pushFails) throw Object.assign(new Error("gone"), { statusCode: pushFails });
+        pushed.push({ endpoint: sub.endpoint, message: JSON.parse(payload) });
+        return { statusCode: 201, body: "", headers: {} };
+      }) as unknown as ConstructorParameters<typeof PushAlerts>[0]["send"],
+    });
+    push.wireGateway(gateway);
+    app = buildApi({ db, gateway, store, live, logger, adminToken: SETUP_KEY, integrations, push });
     await app.ready();
     sim = new P205Simulator({
       url: `ws://127.0.0.1:${port}`,
@@ -302,10 +316,36 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
       expect(sim.users.get("9010")?.name).toBe("Mohammad Abdullah Al Mam");
     });
 
-    it("names punches after the employee", async () => {
+    it("sends punch alerts to staff devices that asked for them", async () => {
+      const { publicKey } = (await call("GET", "/api/push/key")).json();
+      expect(publicKey).toMatch(/^[A-Za-z0-9_-]{80,}$/);
+      // The key is made once and kept.
+      expect((await call("GET", "/api/push/key")).json().publicKey).toBe(publicKey);
+      const endpoint = "https://push.example.com/send/owner-laptop";
+      const keys = { p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM", auth: "tBHItJI5svbpez7KI4CCXg" };
+      expect((await call("POST", "/api/push/subscriptions", { endpoint: "http://insecure.example.com/x", keys })).statusCode).toBe(400);
+      expect((await call("POST", "/api/push/subscriptions", { endpoint, keys, lang: "en" })).statusCode).toBe(200);
+      expect((await call("POST", "/api/push/subscriptions/check", { endpoint })).json()).toEqual({ subscribed: true });
+
+      expect((await call("POST", "/api/push/test")).json()).toEqual({ sent: 1, failed: 0 });
+      expect(pushed.pop()).toMatchObject({ endpoint, message: { title: "Punch alerts are on" } });
+
+    });
+
+    it("names punches after the employee, and alerts staff who asked", async () => {
       await sim.punch("600045", { action: "FP" });
       const [punch] = (await call("GET", `/api/punches?device=${SERIAL}`)).json();
       expect(punch).toMatchObject({ deviceUserId: "600045", userName: "Md Mehidi Hasan", employeeId: expect.any(Number) });
+      await waitFor(async () => pushed.length > 0);
+      expect(pushed.pop()!.message).toMatchObject({ title: "Md Mehidi Hasan", body: expect.stringMatching(/^Punched at \d{1,2}:\d{2} (AM|PM)$/), url: "/punches" });
+    });
+
+    it("forgets a device the push service no longer knows", async () => {
+      const endpoint = "https://push.example.com/send/owner-laptop";
+      pushFails = 410;
+      expect((await call("POST", "/api/push/test")).json()).toEqual({ sent: 0, failed: 1 });
+      pushFails = null;
+      expect((await call("POST", "/api/push/subscriptions/check", { endpoint })).json()).toEqual({ subscribed: false });
     });
   });
 
@@ -747,6 +787,33 @@ describe.skipIf(!available)("API with PostgreSQL", () => {
         expect(outbox.find((m) => m.channel === "sms")).toMatchObject({ to: "8801711000000", text: expect.stringContaining("was approved") });
         // Only waiting requests can be withdrawn by the employee.
         expect((await call("POST", `/api/me/leave/${asked.json().id}/cancel`, {}, karimCookie)).statusCode).toBe(409);
+      });
+
+      it("lets an employee punch from the portal, waiting for approval unless the company counts it at once", async () => {
+        expect((await call("GET", "/api/me", undefined, karimCookie)).json().portalPunch).toBe("approval");
+        const first = await call("POST", "/api/me/punch", { latitude: 23.78, longitude: 90.41, accuracy: 25.4 }, karimCookie);
+        expect(first.json()).toMatchObject({ status: "pending" });
+        // A second tap within two minutes is the same punch.
+        expect((await call("POST", "/api/me/punch", {}, karimCookie)).statusCode).toBe(409);
+        const month = (await call("GET", `/api/me/attendance?month=${first.json().at.slice(0, 7)}`, undefined, karimCookie)).json();
+        expect(month.pending).toEqual([expect.objectContaining({ id: first.json().id, source: "portal" })]);
+        // Staff see where it came from, and approve it like a hand-added punch.
+        const list = (await call("GET", "/api/corrections?status=pending")).json();
+        expect(list.find((c: { id: number }) => c.id === first.json().id)).toMatchObject({ source: "portal", latitude: 23.78, longitude: 90.41, accuracyMeters: 25, reason: "Punched from the portal" });
+        // Staff cannot use the employee's punch button.
+        expect((await call("POST", "/api/me/punch", {})).statusCode).toBe(403);
+        await call("POST", `/api/corrections/${first.json().id}/decision`, { approve: false });
+
+        await call("PATCH", "/api/org/company", { portalPunch: "auto" });
+        const auto = await call("POST", "/api/me/punch", {}, karimCookie);
+        expect(auto.json()).toMatchObject({ status: "approved" });
+        const day = (await call("GET", `/api/attendance/day?date=${auto.json().at.slice(0, 10)}`)).json();
+        await call("DELETE", `/api/corrections/${auto.json().id}`);
+
+        await call("PATCH", "/api/org/company", { portalPunch: "off" });
+        expect((await call("POST", "/api/me/punch", {}, karimCookie)).statusCode).toBe(403);
+        await call("PATCH", "/api/org/company", { portalPunch: "approval" });
+        expect(day.rows.length).toBeGreaterThan(0);
       });
 
       it("sends leave to the line manager first, then HR", async () => {

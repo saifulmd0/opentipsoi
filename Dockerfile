@@ -30,7 +30,7 @@ RUN apk add --no-cache libstdc++ libgcc postgresql17-client \
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 WORKDIR /app
 # Keep the JavaScript heap small so the container fits on routers with little RAM.
-ENV NODE_ENV=production NODE_OPTIONS=--max-old-space-size=128 DEVICE_PORT=8088 API_PORT=3000 API_HOST=0.0.0.0 \
+ENV NODE_ENV=production NODE_OPTIONS="--max-old-space-size=128 --max-semi-space-size=2" DEVICE_PORT=8088 API_PORT=3000 API_HOST=0.0.0.0 \
     OPENTIPSOI_BUILTIN=/app/release OPENTIPSOI_DATA=/data
 # The version built into the image. Updates installed from the web interface go into /data
 # and are started by the launcher instead, when they are newer.

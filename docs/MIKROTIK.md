@@ -12,6 +12,8 @@ OpenTipsoi runs as three containers on the office router:
 
 > Tested on a hAP ax³ (arm64, 1 GB RAM) with RouterOS 7.25.2 and a USB SSD, December 2026.
 > Measured memory: database about 65 MB, app about 190 MB, Caddy about 30 MB.
+> From 1.4.0 the app needs much less: about 70 MB after an in-app update, about 60 MB on a new
+> image (measured in Docker on Linux, December 2026).
 > Property names change between RouterOS versions; if a command is rejected, check it with
 > `/console/inspect request=child path=container,add` or by typing it in WinBox's terminal with Tab.
 

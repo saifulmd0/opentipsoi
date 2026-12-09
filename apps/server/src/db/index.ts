@@ -8,7 +8,9 @@ import * as schema from "./schema.js";
 
 export function createDatabase(url: string) {
   // Notices such as "already exists, skipping" from migrations are not worth logging.
-  const client = postgres(url, { max: 10, onnotice: () => undefined });
+  // A few connections are plenty for one company. Idle ones close after a minute and every one
+  // is renewed after half an hour, so PostgreSQL does not keep memory for work long finished.
+  const client = postgres(url, { max: 6, idle_timeout: 60, max_lifetime: 30 * 60, onnotice: () => undefined });
   const db = drizzle(client, { schema });
   return { db, client };
 }

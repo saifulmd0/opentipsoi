@@ -1,7 +1,7 @@
 // OpenTipsoi service worker: makes the app installable and loads the app shell
 // when the network is slow. It never caches /api: attendance, leave and pay
 // are private and must always be fresh.
-const CACHE = "opentipsoi-shell-v2";
+const CACHE = "opentipsoi-shell-v3";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", "/favicon.svg", "/manifest.webmanifest"])).then(() => self.skipWaiting()));
@@ -40,4 +40,36 @@ self.addEventListener("fetch", (event) => {
       ),
     );
   }
+});
+
+// A punch alert from the server (Web Push): show it, whether OpenTipsoi is open or not.
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch {
+    data = { title: "OpenTipsoi", body: event.data ? event.data.text() : "" };
+  }
+  event.waitUntil(
+    self.registration.showNotification(data.title || "OpenTipsoi", {
+      body: data.body || "",
+      tag: data.tag,
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
+      data: { url: data.url || "/" },
+    }),
+  );
+});
+
+// An alert was tapped: bring OpenTipsoi forward on that page, or open it.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || "/", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+      const open = list.find((c) => new URL(c.url).origin === self.location.origin);
+      if (!open) return self.clients.openWindow(url);
+      return open.focus().then((c) => (c && "navigate" in c ? c.navigate(url) : c));
+    }),
+  );
 });

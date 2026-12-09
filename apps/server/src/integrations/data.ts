@@ -166,6 +166,7 @@ export function dayOut(employee: AttendanceEmployee, d: DayResult) {
     in: d.in,
     out: d.out,
     worked_minutes: d.workedMinutes,
+    away_minutes: d.awayMinutes,
     late_minutes: d.lateMinutes,
     early_leave_minutes: d.earlyLeaveMinutes,
     overtime_minutes: d.overtimeMinutes,
@@ -175,9 +176,11 @@ export function dayOut(employee: AttendanceEmployee, d: DayResult) {
     missed_punch: d.missedPunch,
     still_in: d.stillIn,
     has_manual_punch: d.manual,
+    has_portal_punch: d.portal,
     holiday: d.holidayName,
     leave: d.leave ? { request_id: d.leave.requestId, type: d.leave.name, code: d.leave.code, paid: d.leave.paid, half: d.leave.half } : null,
-    punches: d.punches.map((p) => ({ at: p.at, manual: p.manual })),
+    // Punches go in and out by turn: the first is in, the second out, and so on.
+    punches: d.punches.map((p, i) => ({ at: p.at, manual: p.manual, portal: p.portal, direction: i % 2 === 0 ? "in" : "out" })),
   };
 }
 
@@ -197,6 +200,7 @@ export function totalsOut(t: Totals) {
     paid_leave_days: t.paidLeave,
     unpaid_leave_days: t.unpaidLeave,
     worked_minutes: t.workedMinutes,
+    away_minutes: t.awayMinutes,
     overtime_minutes: t.overtimeMinutes,
     late_minutes: t.lateMinutes,
     early_leave_minutes: t.earlyLeaveMinutes,

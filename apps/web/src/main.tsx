@@ -11,6 +11,8 @@ import "@fontsource/hind-siliguri/bengali-600.css";
 import "./styles.css";
 import { App } from "./App";
 import { LangProvider } from "./i18n";
+// Catches the browser's install prompt as early as possible.
+import "./install";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

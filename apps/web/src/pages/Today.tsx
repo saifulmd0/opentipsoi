@@ -79,7 +79,7 @@ export function Today() {
   const attention: { key: string; text: string; to: string; action: string }[] = [];
   if (pendingLeave > 0) attention.push({ key: "leave", text: pendingLeave === 1 ? t("A leave request is waiting for a decision") : t("{n} leave requests are waiting for a decision", { n: pendingLeave }), to: "/leave", action: t("Review") });
   if (pendingCorrections > 0 && can("owner", "admin"))
-    attention.push({ key: "corr", text: pendingCorrections === 1 ? t("A hand-added punch needs approval") : t("{n} hand-added punches need approval", { n: pendingCorrections }), to: "/attendance/corrections", action: t("Review") });
+    attention.push({ key: "corr", text: pendingCorrections === 1 ? t("A punch needs approval") : t("{n} punches need approval", { n: pendingCorrections }), to: "/attendance/corrections", action: t("Review") });
   for (const d of pending) attention.push({ key: d.serial, text: t("A new device, {serial}, is asking to connect", { serial: d.serial }), to: `/devices/${encodeURIComponent(d.serial)}`, action: t("Approve") });
   for (const d of approved.filter((x) => !x.online)) attention.push({ key: `off-${d.serial}`, text: t("{name} is offline, last heard {ago}", { name: deviceName(d), ago: timeAgo(d.lastSeenAt, now) }), to: `/devices/${encodeURIComponent(d.serial)}`, action: t("Check") });
   if (counts && counts.missedPunch > 0) attention.push({ key: "missed", text: t(counts.missedPunch === 1 ? "{n} person has a missed punch today" : "{n} people have a missed punch today", { n: counts.missedPunch }), to: "/attendance?status=missed", action: t("See who") });

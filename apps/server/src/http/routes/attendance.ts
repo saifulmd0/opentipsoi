@@ -52,7 +52,7 @@ export function dayCounts(days: DayResult[]) {
   return c;
 }
 
-/** A hand-added punch, as other software sees it. */
+/** A hand-added or portal punch, as other software sees it. */
 export async function correctionOut(ctx: Pick<AppContext, "db">, id: number) {
   const [r] = await ctx.db
     .select({ c: attendanceCorrections, code: employees.code, name: employees.nameEn })
@@ -67,6 +67,8 @@ export async function correctionOut(ctx: Pick<AppContext, "db">, id: number) {
     at: c.at.toISOString(),
     reason: c.reason,
     status: c.status,
+    source: c.source,
+    location: c.latitude !== null && c.longitude !== null ? { latitude: c.latitude, longitude: c.longitude, accuracy_meters: c.accuracyMeters } : null,
     requested_by: c.requestedByName,
     requested_at: c.requestedAt.toISOString(),
     decided_by: c.decidedByName,
@@ -144,6 +146,11 @@ export function registerAttendance(app: FastifyInstance, ctx: AppContext) {
         decidedByName: attendanceCorrections.decidedByName,
         decidedAt: attendanceCorrections.decidedAt,
         decisionNote: attendanceCorrections.decisionNote,
+        source: attendanceCorrections.source,
+        latitude: attendanceCorrections.latitude,
+        longitude: attendanceCorrections.longitude,
+        accuracyMeters: attendanceCorrections.accuracyMeters,
+        ip: attendanceCorrections.ip,
       })
       .from(attendanceCorrections)
       .innerJoin(employees, eq(employees.id, attendanceCorrections.employeeId))

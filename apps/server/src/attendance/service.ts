@@ -53,6 +53,12 @@ export interface AttendanceResult {
 }
 
 /** The company's time zone and how it writes times of day. */
+/** The company's rules for counting time: whether time away during the day is worked. */
+export async function companyCounting(db: Database): Promise<{ timeZone: string; deductTimeAway: boolean }> {
+  const [row] = await db.select({ timeZone: companySettings.timeZone, deductTimeAway: companySettings.deductTimeAway }).from(companySettings).limit(1);
+  return { timeZone: row?.timeZone ?? "Asia/Dhaka", deductTimeAway: row?.deductTimeAway ?? true };
+}
+
 export async function companyClock(db: Database): Promise<{ timeZone: string; timeFormat: "12h" | "24h" }> {
   const [row] = await db.select({ timeZone: companySettings.timeZone, timeFormat: companySettings.timeFormat }).from(companySettings).limit(1);
   return { timeZone: row?.timeZone ?? "Asia/Dhaka", timeFormat: row?.timeFormat ?? "12h" };
@@ -140,7 +146,7 @@ export async function employeesInPeriod(db: Database, filter: AttendanceFilter):
  * and changing a shift from a date leaves the days before it as they were.
  */
 export async function computeAttendance(db: Database, filter: AttendanceFilter): Promise<AttendanceResult> {
-  const timeZone = await companyTimeZone(db);
+  const { timeZone, deductTimeAway } = await companyCounting(db);
   const now = filter.now ?? new Date();
   const people = await employeesInPeriod(db, filter);
   const days = new Map<number, DayResult[]>();
@@ -191,7 +197,7 @@ export async function computeAttendance(db: Database, filter: AttendanceFilter):
   const punchesByUser = groupBy(punchRows, (p) => p.userId);
 
   const corrections = await db
-    .select({ employeeId: attendanceCorrections.employeeId, at: attendanceCorrections.at })
+    .select({ employeeId: attendanceCorrections.employeeId, at: attendanceCorrections.at, source: attendanceCorrections.source })
     .from(attendanceCorrections)
     .where(
       and(
@@ -247,12 +253,12 @@ export async function computeAttendance(db: Database, filter: AttendanceFilter):
 
     const moments: PunchMoment[] = [
       ...(person.deviceUserId ? (punchesByUser.get(person.deviceUserId) ?? []) : []).flatMap((p) => (p.at ? [{ at: p.at, manual: false }] : [])),
-      ...(correctionsBy.get(person.id) ?? []).map((c) => ({ at: c.at, manual: true })),
+      ...(correctionsBy.get(person.id) ?? []).map((c) => (c.source === "portal" ? { at: c.at, manual: false, portal: true } : { at: c.at, manual: true })),
     ];
     const assigned = assignPunches(plans, moments);
     const result: DayResult[] = [];
     for (let i = 1; i < plans.length - 1; i++) {
-      result.push(evaluateDay(plans[i]!, assigned[i]!, windowOf(plans, i), now));
+      result.push(evaluateDay(plans[i]!, assigned[i]!, windowOf(plans, i), now, { deductTimeAway }));
     }
     days.set(person.id, result);
   }

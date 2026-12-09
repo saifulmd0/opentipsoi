@@ -37,7 +37,7 @@ const at = (s: string) => new Date(`${s.replace(" ", "T")}:00+06:00`);
  * Attendance for one day, the way the service computes it: plans for the day
  * before and after bound its window.
  */
-function day(date: string, punchTimes: string[], now: string, opts: Partial<PlanInput> & { shift?: ShiftRules; manual?: string[] } = {}): DayResult {
+function day(date: string, punchTimes: string[], now: string, opts: Partial<PlanInput> & { shift?: ShiftRules; manual?: string[]; deductTimeAway?: boolean } = {}): DayResult {
   const shift = opts.shift ?? GENERAL;
   const dates = [addDays(date, -1), date, addDays(date, 1)];
   const plans = dates.map((d) =>
@@ -45,7 +45,7 @@ function day(date: string, punchTimes: string[], now: string, opts: Partial<Plan
   );
   const punches = [...punchTimes.map((p) => ({ at: at(p), manual: false })), ...(opts.manual ?? []).map((p) => ({ at: at(p), manual: true }))];
   const assigned = assignPunches(plans, punches);
-  return evaluateDay(plans[1]!, assigned[1]!, windowOf(plans, 1), at(now));
+  return evaluateDay(plans[1]!, assigned[1]!, windowOf(plans, 1), at(now), { deductTimeAway: opts.deductTimeAway });
 }
 
 describe("calendar helpers", () => {
@@ -149,6 +149,47 @@ describe("a working day", () => {
   it("counts hand-added punches and marks the day", () => {
     const d = day("2026-12-01", ["2026-12-01 09:00"], "2026-12-02 10:00", { manual: ["2026-12-01 18:00"] });
     expect(d).toMatchObject({ manual: true, missedPunch: false, workedMinutes: 540 });
+  });
+});
+
+describe("going out and coming back", () => {
+  // 10:00 in, 11:00 out, 12:00 back, 16:00 out, 17:00 back, 20:00 home.
+  const punches = ["2026-12-01 10:00", "2026-12-01 11:00", "2026-12-01 12:00", "2026-12-01 16:00", "2026-12-01 17:00", "2026-12-01 20:00"];
+
+  it("adds up the time away and, when asked, leaves it out of the hours worked", () => {
+    const kept = day("2026-12-01", punches, "2026-12-02 10:00");
+    expect(kept).toMatchObject({ workedMinutes: 600, awayMinutes: 120, overtimeMinutes: 120 });
+    const deducted = day("2026-12-01", punches, "2026-12-02 10:00", { deductTimeAway: true });
+    expect(deducted).toMatchObject({ workedMinutes: 480, awayMinutes: 120, overtimeMinutes: 120 });
+    expect(deducted.in).toBe(at("2026-12-01 10:00").toISOString());
+    expect(deducted.out).toBe(at("2026-12-01 20:00").toISOString());
+    expect(deducted.punches).toHaveLength(6);
+  });
+
+  it("does not count time away after the shift as overtime", () => {
+    // Out at 18:00 for two hours, back for 20:00 to 22:00: two hours of overtime, not four.
+    const d = day("2026-12-01", ["2026-12-01 09:00", "2026-12-01 18:00", "2026-12-01 20:00", "2026-12-01 22:00"], "2026-12-02 10:00", { deductTimeAway: true });
+    expect(d).toMatchObject({ workedMinutes: 660, awayMinutes: 120, overtimeMinutes: 120 });
+  });
+
+  it("keeps every punch while the person is back in, and counts the time away so far", () => {
+    // 14:00 in, 15:00 out, 15:30 back: the 15:00 punch must still be there.
+    const d = day("2026-12-01", ["2026-12-01 14:00", "2026-12-01 15:00", "2026-12-01 15:30"], "2026-12-01 15:31", { deductTimeAway: true });
+    expect(d.stillIn).toBe(true);
+    expect(d.punches.map((p) => p.at)).toEqual(["2026-12-01 14:00", "2026-12-01 15:00", "2026-12-01 15:30"].map((p) => at(p).toISOString()));
+    expect(d.awayMinutes).toBe(30);
+    // Worked so far: 14:00 to 15:00, and 15:30 until now (15:31).
+    expect(d.workedMinutes).toBe(61);
+  });
+
+  it("counts worked time up to now while the person is in", () => {
+    const d = day("2026-12-01", ["2026-12-01 09:00"], "2026-12-01 13:30");
+    expect(d).toMatchObject({ stillIn: true, workedMinutes: 270, out: null });
+    // Out for lunch and back: without deducting, the hour away still counts.
+    const kept = day("2026-12-01", ["2026-12-01 09:00", "2026-12-01 13:00", "2026-12-01 14:00"], "2026-12-01 15:00");
+    expect(kept.workedMinutes).toBe(360);
+    const deducted = day("2026-12-01", ["2026-12-01 09:00", "2026-12-01 13:00", "2026-12-01 14:00"], "2026-12-01 15:00", { deductTimeAway: true });
+    expect(deducted.workedMinutes).toBe(300);
   });
 });
 

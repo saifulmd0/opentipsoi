@@ -13,7 +13,12 @@ const common = {
   platform: "node",
   target: "node22",
   format: "esm",
-  sourcemap: true,
+  // The map is written beside the bundle but not linked from it. Node's --enable-source-maps
+  // (which the launcher in older images always passes) would otherwise load it and keep about
+  // 60 MB more in memory for the life of the server. Function names stay readable (keepNames);
+  // to read a line number from a log, look it up in main.mjs.map.
+  sourcemap: "external",
+  sourcesContent: false,
   minify: true,
   keepNames: true,
   // Some dependencies are CommonJS and call require(); give the ESM bundle one.

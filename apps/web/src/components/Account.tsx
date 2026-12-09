@@ -3,6 +3,7 @@ import { api } from "../api";
 import { useAuth } from "../auth";
 import { useT } from "../i18n";
 import { ErrorNotice } from "./common";
+import { PunchAlertsSetting } from "./PunchAlerts";
 
 /** Change the email I sign in with (asks for my password). */
 export function EmailForm() {
@@ -223,6 +224,7 @@ export function AccountPage() {
       <EmailForm />
       <PasswordForm />
       <TwoFactorSection />
+      <PunchAlertsSetting />
     </>
   );
 }

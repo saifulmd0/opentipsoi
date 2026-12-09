@@ -45,6 +45,7 @@ export interface DeviceUser {
 
 export type LiveEvent =
   | { type: "punch"; punch: Punch & { deviceSerial: string } }
+  | { type: "portal_punch"; punch: { id: number; employeeId: number; employeeName: string; at: string; status: "pending" | "approved" | "rejected" } }
   | { type: "devices" }
   | { type: "users"; serial: string }
   | { type: "history"; job: HistoryJob }
@@ -117,8 +118,11 @@ export interface NamedItem {
   address?: string | null;
 }
 
+/** Punching from the employee portal: not allowed, waits for approval, or counts at once. */
+export type PortalPunchMode = "off" | "approval" | "auto";
+
 export interface Org {
-  company: { name: string; timeZone: string; requireStaffTwoFactor?: boolean; timeFormat?: "12h" | "24h" };
+  company: { name: string; timeZone: string; requireStaffTwoFactor?: boolean; timeFormat?: "12h" | "24h"; portalPunch?: PortalPunchMode; deductTimeAway?: boolean };
   branches: NamedItem[];
   departments: NamedItem[];
   designations: NamedItem[];
@@ -336,8 +340,9 @@ export interface AttendanceDay {
   expectedOut: string | null;
   in: string | null;
   out: string | null;
-  punches: { at: string; manual: boolean }[];
+  punches: { at: string; manual: boolean; portal: boolean }[];
   workedMinutes: number;
+  awayMinutes: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
   overtimeMinutes: number;
@@ -348,6 +353,7 @@ export interface AttendanceDay {
   missedPunch: boolean;
   stillIn: boolean;
   manual: boolean;
+  portal: boolean;
 }
 
 export interface AttendanceEmployee {
@@ -397,6 +403,7 @@ export interface Totals {
   paidLeave: number;
   unpaidLeave: number;
   workedMinutes: number;
+  awayMinutes: number;
   overtimeMinutes: number;
   lateMinutes: number;
   earlyLeaveMinutes: number;
@@ -440,6 +447,11 @@ export interface Correction {
   decidedByName: string | null;
   decidedAt: string | null;
   decisionNote: string | null;
+  source: "hand" | "portal";
+  latitude: number | null;
+  longitude: number | null;
+  accuracyMeters: number | null;
+  ip: string | null;
 }
 
 export interface Roster {

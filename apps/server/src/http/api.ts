@@ -14,6 +14,7 @@ import { registerAttendance } from "./routes/attendance.js";
 import { registerLeave } from "./routes/leave.js";
 import { registerFiles } from "./routes/files.js";
 import { registerIntegrations } from "./routes/integrations.js";
+import { registerPush } from "./routes/push.js";
 import { registerIntegrationApi } from "../integrations/api.js";
 import { Integrations } from "../integrations/service.js";
 import { registerPayroll } from "./routes/payroll.js";
@@ -102,6 +103,7 @@ export function buildApi(ctx: AppContext): FastifyInstance {
     registerUpdates(api, ctx);
     registerOverview(api, ctx);
     registerIntegrations(api, ctx);
+    registerPush(api, ctx);
   });
   // For other software: its own API-key sign-in, separate from staff sessions.
   app.register(async (v1) => registerIntegrationApi(v1, ctx));

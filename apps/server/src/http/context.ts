@@ -8,6 +8,7 @@ import type { DeviceStore } from "../devices/store.js";
 import type { Integrations } from "../integrations/service.js";
 import type { LiveEvents } from "../live.js";
 import type { Updater } from "../updates/service.js";
+import type { PushAlerts } from "../notify/push.js";
 
 export interface AppContext {
   db: Database;
@@ -27,6 +28,8 @@ export interface AppContext {
   updater?: Updater;
   /** API keys, webhooks and the event feed. Made by buildApi when not given. */
   integrations?: Integrations;
+  /** Punch alerts by Web Push. Absent: no alerts. */
+  push?: PushAlerts;
 }
 
 declare module "fastify" {

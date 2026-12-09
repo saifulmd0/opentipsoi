@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BrowserRouter, Link, NavLink, Route, Routes, useParams } from "react-router-dom";
-import { api, type AttendanceDay, type LeaveBalance, type LeaveCheck, type LeaveRequest, type LeaveType, type Payslip, type Totals } from "../api";
+import { api, type AttendanceDay, type PortalPunchMode, type LeaveBalance, type LeaveCheck, type LeaveRequest, type LeaveType, type Payslip, type Totals } from "../api";
 import { useAuth } from "../auth";
 import { EmailForm, PasswordForm, TwoFactorSection } from "../components/Account";
-import { DayBadge } from "../components/attendance";
+import { DayBadge, LiveWorked, stretchesOf, useLiveWorked } from "../components/attendance";
 import { ErrorNotice, KeepActiveNavInView } from "../components/common";
 import { addMonths, dayKey, dayNumber, formatMinutes, formatMoney, formatTime, takeable, timeAgo } from "../format";
 import { LangSwitch, useDates, useT } from "../i18n";
 import { Icon } from "../components/Shell";
 import { LeaveCheckSummary, LeaveStatusBadge, useLeaveWhen } from "./Leave";
 import { PayslipView } from "./Payroll";
+import { InstallApp } from "../install";
 
 interface MeProfile {
   id: number;
@@ -27,6 +28,7 @@ interface MeProfile {
   emergencyRelation: string | null;
   emergencyPhone: string | null;
   teamSize: number;
+  portalPunch: PortalPunchMode;
 }
 
 interface MyMonth {
@@ -34,6 +36,101 @@ interface MyMonth {
   today: string;
   days: AttendanceDay[];
   totals: Totals;
+  /** Punches added for me that wait for approval. */
+  pending: { id: number; at: string; source: "hand" | "portal" }[];
+}
+
+/** "4h 30m worked so far" while in: counts up without reloading. */
+function WorkedSoFar({ day }: { day: AttendanceDay }) {
+  const t = useT();
+  const worked = useLiveWorked(day);
+  if (!day.stillIn || worked <= 0) return null;
+  return <span className="portal-worked">{t("{time} worked so far", { time: formatMinutes(worked) })}</span>;
+}
+
+/** "10:00 AM – 11:00 AM, 12:00 PM – 8:00 PM": every stretch of a day, in order. */
+function stretchesText(day: AttendanceDay) {
+  return stretchesOf(day)
+    .map((r) => [r.in ? formatTime(r.in) : "–", r.out ? formatTime(r.out) : ""].filter(Boolean).join(" – "))
+    .join(", ");
+}
+
+/** Where the phone is, if the employee lets the browser tell. Never waits more than 10 seconds. */
+function currentPlace(): Promise<{ latitude: number; longitude: number; accuracy: number } | null> {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ latitude: p.coords.latitude, longitude: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 10_000, maximumAge: 60_000 },
+    );
+  });
+}
+
+/**
+ * Punch from the phone when the device cannot be used (a power cut, a broken
+ * device). Asks once more before saving, so a stray tap does not punch.
+ */
+function PortalPunch({ mode, month, onDone }: { mode: PortalPunchMode; month: MyMonth | null; onDone: () => void }) {
+  const t = useT();
+  const [step, setStep] = useState<"idle" | "confirm" | "sending">("idle");
+  const [done, setDone] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (mode === "off" || !month) return null;
+  const today = month.days.find((d) => d.date === month.today);
+  const waitingToday = month.pending.filter((p) => dayKey(new Date(p.at)) === month.today);
+  // Punches go in and out by turn, counting the ones still waiting for approval.
+  const goingOut = ((today?.punches.length ?? 0) + waitingToday.length) % 2 === 1;
+  const action = goingOut ? t("Punch out") : t("Punch in");
+
+  async function punch() {
+    setStep("sending");
+    setError(null);
+    try {
+      const place = await currentPlace();
+      const res = await api<{ at: string; status: string }>("/api/me/punch", { method: "POST", body: place ?? {} });
+      const time = formatTime(res.at);
+      setDone(
+        res.status === "approved"
+          ? t(goingOut ? "Punched out at {time}." : "Punched in at {time}.", { time })
+          : t(goingOut ? "Punched out at {time}. It counts once HR approves it." : "Punched in at {time}. It counts once HR approves it.", { time }),
+      );
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+    setStep("idle");
+  }
+
+  return (
+    <section className="card portal-punch">
+      <h2>{t("Punch from your phone")}</h2>
+      <p className="muted small">{t("Only when the device cannot be used, for example in a power cut. Your location is saved with the punch if you allow it.")}</p>
+      {waitingToday.length > 0 && (
+        <p className="small">
+          {t("Waiting for approval:")} {waitingToday.map((p) => formatTime(p.at)).join(", ")}
+        </p>
+      )}
+      {step === "idle" && (
+        <button className="primary" onClick={() => setStep("confirm")}>
+          {action}
+        </button>
+      )}
+      {step !== "idle" && (
+        <div className="inline-row">
+          <span>{t(goingOut ? "Punch out now, at {time}?" : "Punch in now, at {time}?", { time: formatTime(new Date().toISOString()) })}</span>
+          <button className="primary" disabled={step === "sending"} onClick={() => void punch()}>
+            {step === "sending" ? t("Saving…") : action}
+          </button>
+          <button className="quiet" disabled={step === "sending"} onClick={() => setStep("idle")}>
+            {t("Cancel")}
+          </button>
+        </div>
+      )}
+      {done && <p className="small" role="status">{done}</p>}
+      <ErrorNotice message={error} />
+    </section>
+  );
 }
 
 interface MyLeave {
@@ -140,8 +237,11 @@ function PortalHome({ me }: { me: MeProfile | null }) {
   const [leave, setLeave] = useState<MyLeave | null>(null);
   const [slips, setSlips] = useState<MyPayslip[]>([]);
   const [team, setTeam] = useState<MyTeam | null>(null);
-  useEffect(() => {
+  const loadMonth = useCallback(() => {
     api<MyMonth>("/api/me/attendance").then(setMonth).catch(() => undefined);
+  }, []);
+  useEffect(() => {
+    loadMonth();
     api<MyLeave>("/api/me/leave").then(setLeave).catch(() => undefined);
     api<MyPayslip[]>("/api/me/payslips").then(setSlips).catch(() => undefined);
   }, []);
@@ -165,8 +265,16 @@ function PortalHome({ me }: { me: MeProfile | null }) {
           <div className="portal-today">
             <DayBadge day={today} />
             <span>
-              {today.in ? t("In at {time}", { time: formatTime(today.in) }) : today.expectedIn ? t("Shift starts {time}", { time: formatTime(today.expectedIn) }) : ""}
-              {today.out && t(", out at {time}", { time: formatTime(today.out) })}
+              {today.punches.length > 2 ? (
+                stretchesText(today)
+              ) : (
+                <>
+                  {today.in ? t("In at {time}", { time: formatTime(today.in) }) : today.expectedIn ? t("Shift starts {time}", { time: formatTime(today.expectedIn) }) : ""}
+                  {today.out && t(", out at {time}", { time: formatTime(today.out) })}
+                </>
+              )}
+              {today.awayMinutes > 0 && <span className="muted"> ({t("{time} away", { time: formatMinutes(today.awayMinutes) })})</span>}
+              <WorkedSoFar day={today} />
             </span>
           </div>
         )}
@@ -178,6 +286,9 @@ function PortalHome({ me }: { me: MeProfile | null }) {
           <Link to="/team">{t("Review")}</Link>
         </p>
       )}
+
+      {me && <PortalPunch mode={me.portalPunch} month={month} onDone={loadMonth} />}
+      <InstallApp className="portal-install" />
 
       <div className="cards">
         <section className="card">
@@ -250,7 +361,7 @@ function PortalAttendance() {
       <div className="page-head">
         <div>
           <h1>{t("My attendance")}</h1>
-          <p>{t("Worked out from your punches on the device. If a punch is missing, tell HR.")}</p>
+          <p>{t("Worked out from your punches. If a punch is missing, tell HR.")}</p>
         </div>
       </div>
       <div className="stepper">
@@ -294,8 +405,14 @@ function PortalAttendance() {
             <li key={d.date} className={d.date === data.today ? "is-today" : d.kind !== "work" ? "rest-day" : undefined}>
               <span className="day-date">{dates.shortDay(d.date)}</span>
               <span className="day-times">
-                {d.in ? formatTime(d.in) : "–"} {d.out ? `– ${formatTime(d.out)}` : ""}
-                {d.workedMinutes > 0 && <span className="muted small"> {formatMinutes(d.workedMinutes)}</span>}
+                {d.punches.length > 2 ? stretchesText(d) : `${d.in ? formatTime(d.in) : "–"} ${d.out ? `– ${formatTime(d.out)}` : ""}`}
+                {d.workedMinutes > 0 && (
+                  <span className="muted small">
+                    {" "}
+                    <LiveWorked day={d} />
+                  </span>
+                )}
+                {d.awayMinutes > 0 && <span className="muted small"> {t("{time} away", { time: formatMinutes(d.awayMinutes) })}</span>}
               </span>
               <span className="day-status">
                 <DayBadge day={d} />

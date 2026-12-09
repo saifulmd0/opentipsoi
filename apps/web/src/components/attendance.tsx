@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NavLink } from "react-router-dom";
 import { api, type AttendanceDay, type Correction, type Org } from "../api";
-import { DAY_STATUS, timeAgo } from "../format";
+import { DAY_STATUS, formatMinutes, formatTime, timeAgo } from "../format";
 import { useT } from "../i18n";
 import { useLive } from "../live";
 
@@ -15,6 +15,7 @@ export function DayBadge({ day }: { day: AttendanceDay }) {
   if (day.missedPunch) flags.push({ text: t(day.in ? "No out punch" : "No in punch"), tone: "warn" });
   if (day.earlyLeave) flags.push({ text: t("Left early"), tone: "warn" });
   if (day.manual) flags.push({ text: t("Hand-added punch"), tone: "info" });
+  if (day.portal) flags.push({ text: t("Punched from the portal"), tone: "info" });
   if (day.leave && day.status !== "leave") flags.push({ text: day.leave.half ? t("½ day {code} ({half})", { code: day.leave.code, half: t(day.leave.half === "first" ? "morning" : "afternoon") }) : t("{code}, but punched", { code: day.leave.code }), tone: "info" });
   return (
     <span className="day-badge">
@@ -26,6 +27,70 @@ export function DayBadge({ day }: { day: AttendanceDay }) {
       ))}
     </span>
   );
+}
+
+/**
+ * A day's punches as stretches inside: punches go in and out by turn, so 10:00,
+ * 11:00, 12:00 and 20:00 are 10:00 to 11:00 and 12:00 to 20:00. With one or two
+ * punches it is the day's in and out, which may be a lone departure.
+ */
+export function stretchesOf(day: AttendanceDay): { in: string | null; out: string | null }[] {
+  if (day.punches.length <= 2) return day.in || day.out ? [{ in: day.in, out: day.out }] : [];
+  const rows: { in: string | null; out: string | null }[] = [];
+  for (let i = 0; i < day.punches.length; i += 2) rows.push({ in: day.punches[i]!.at, out: day.punches[i + 1]?.at ?? null });
+  return rows;
+}
+
+/** The In or Out column of a day: one line per stretch, so each in sits beside its out. */
+export function PunchTimes({ day, side }: { day: AttendanceDay; side: "in" | "out" }) {
+  const rows = stretchesOf(day);
+  if (rows.length <= 1) {
+    const v = rows[0]?.[side];
+    return <>{v ? formatTime(v) : ""}</>;
+  }
+  return (
+    <span className="punch-lines">
+      {rows.map((r, i) => (
+        <span key={i}>{r[side] ? formatTime(r[side]) : "–"}</span>
+      ))}
+    </span>
+  );
+}
+
+/** The time now, refreshed every half minute while `active`. */
+function useNow(active: boolean): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+/**
+ * A day's worked minutes. While the person is in, the server counted up to the
+ * moment it answered; this keeps counting from there without reloading.
+ */
+export function useLiveWorked(day: AttendanceDay): number {
+  const [loaded, setLoaded] = useState({ day, at: Date.now() });
+  if (loaded.day !== day) setLoaded({ day, at: Date.now() });
+  const now = useNow(day.stillIn);
+  if (!day.stillIn) return day.workedMinutes;
+  return day.workedMinutes + Math.max(0, Math.floor((now - loaded.at) / 60_000));
+}
+
+/** Worked time, counting up while the person is in. */
+export function LiveWorked({ day }: { day: AttendanceDay }) {
+  return <>{formatMinutes(useLiveWorked(day))}</>;
+}
+
+/** Every punch of a day for exports: "In 10:00 AM, Out 11:00 AM, In 12:00 PM". */
+export function punchesText(day: AttendanceDay): string {
+  return stretchesOf(day)
+    .flatMap((r) => [r.in && `In ${formatTime(r.in)}`, r.out && `Out ${formatTime(r.out)}`])
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** Branch and department pickers shared by the attendance pages. */
@@ -125,6 +190,9 @@ export function usePendingCorrections(): number {
       .catch(() => undefined);
   }, []);
   useEffect(load, [load]);
+  useLive((e) => {
+    if (e.type === "portal_punch") load();
+  });
   useEffect(() => {
     window.addEventListener("corrections-changed", load);
     return () => window.removeEventListener("corrections-changed", load);
@@ -152,7 +220,7 @@ export function useReloadOnPunch(reload: () => void, active = true) {
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useLive(
     (e) => {
-      if (!active || e.type !== "punch" || timer.current) return;
+      if (!active || (e.type !== "punch" && e.type !== "portal_punch") || timer.current) return;
       timer.current = setTimeout(() => {
         timer.current = null;
         reload();

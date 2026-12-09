@@ -2706,3 +2706,51 @@ pre.payload {
   gap: 1rem;
   margin: 0.25rem 0 0.25rem;
 }
+
+/* A day with several ins and outs: each in beside its out. */
+.punch-lines {
+  display: inline-grid;
+  gap: 0.15rem;
+  justify-items: end;
+}
+
+/* Settings → Punches */
+.punch-settings {
+  display: grid;
+  gap: 1.25rem;
+}
+
+/* Portal: punching from the phone */
+.portal-punch {
+  margin-bottom: 1rem;
+}
+.portal-punch .inline-row {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+/* "Install app", in the sidebar and on the portal's home page */
+.install-app button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.side-foot .install-app button.quiet {
+  font-size: var(--step--1);
+}
+.side-foot .install-help {
+  color: var(--forest-dim);
+  margin: 0.25rem 0 0;
+}
+.portal-install {
+  margin: 0 0 1rem;
+}
+.portal-install .install-help {
+  margin: 0.25rem 0 0;
+}
+.portal-today .portal-worked {
+  display: block;
+  font-size: var(--step--1);
+  opacity: 0.85;
+}

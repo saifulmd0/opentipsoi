@@ -1,5 +1,37 @@
 # Changes
 
+## 1.4.0
+
+- **Every punch is kept and shown.** Punches go in and out by turn (10:00 in, 11:00 out, 12:00
+  back in, 8:00 PM out). Daily attendance and job cards show each in beside its out, one line per
+  stretch, and a new **Away** column with the time out in between. Excel exports add Away (hours)
+  and Every punch. Before, a third punch hid the second one from the Out column until the next
+  punch, which looked as if it had been deleted.
+- **Worked time counts up live.** While someone is in, Worked shows the time so far and keeps
+  counting on screen, in daily attendance, the job card and the employee portal ("4h 30m worked so
+  far"). It used to stay empty until the out punch.
+- **Time away can come off the hours worked** (Settings → Punches, on at first). Overtime then
+  counts only time inside after the shift.
+- **Punching from the employee portal**, for power cuts or a broken device (Settings → Punches):
+  each punch waits for HR approval (at first), counts at once, or the button is off. Portal punches
+  are marked as such, with the phone's location if the employee allows it and the internet
+  address, in Attendance → Corrections.
+- **Punch alerts**: owners, admins and HR can get a notification for every punch on their
+  computer, Android phone or iPhone, even when OpenTipsoi is closed (My account → Punch alerts,
+  for each device, with a test button). They come by Web Push through the browser's own
+  notification service, so the server needs internet access and the site an https address. On an
+  iPhone, OpenTipsoi must be installed to the home screen first (iOS 16.4 or later). Punches a
+  device sends late, after being offline, do not alert.
+- **Install app**: a button at the bottom of the sidebar (and on the portal's home page) installs
+  OpenTipsoi as an app; on an iPhone it says how to add it to the home screen.
+- **Lighter on memory**: the server now uses about 70 MB instead of about 130 MB. The source map
+  that cost about 60 MB is no longer loaded (it is still shipped beside the server, so a log's line
+  number can be looked up), and idle database connections close after a minute. New images also
+  keep a smaller young heap, for about 60 MB in all.
+- API and webhooks: days have `away_minutes`, `has_portal_punch` and each punch's `direction`
+  (in or out) and `portal`; month totals have `away_minutes`; corrections have `source` and
+  `location`.
+
 ## 1.3.3
 
 - Sign out and the language switch stay readable when the pointer is over them, in the sidebar

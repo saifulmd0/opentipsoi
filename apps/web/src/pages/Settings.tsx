@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, type NamedItem, type StaffRole as Role } from "../api";
+import { api, type NamedItem, type PortalPunchMode, type StaffRole as Role } from "../api";
 import { useAuth } from "../auth";
 import { ErrorNotice, useOrg } from "../components/common";
 import { NotificationsSection } from "../components/Notifications";
@@ -33,6 +33,7 @@ export function Settings() {
         </Link>
       </div>
       {org && <CompanySection name={org.company.name} requireTwoFactor={!!org.company.requireStaffTwoFactor} timeFormat={org.company.timeFormat ?? "12h"} onSaved={reload} />}
+      {org && <PunchingSection portalPunch={org.company.portalPunch ?? "approval"} deductTimeAway={org.company.deductTimeAway ?? true} canChange={me.role !== "hr"} onSaved={reload} />}
       {org &&
         (["branches", "departments", "designations"] as Kind[]).map((k) => (
           <OrgList key={k} kind={k} items={org[k]} onChanged={reload} />
@@ -111,6 +112,43 @@ function CompanySection({ name, requireTwoFactor, timeFormat, onSaved }: { name:
           <span>{t("Require two-step sign-in for owners, admins and HR (recommended before the site is reachable from the internet)")}</span>
         </label>
       )}
+      <ErrorNotice message={error} />
+    </section>
+  );
+}
+
+/** How punches count: punching from the portal, and time away during the day. Owners and admins change these. */
+function PunchingSection({ portalPunch, deductTimeAway, canChange, onSaved }: { portalPunch: PortalPunchMode; deductTimeAway: boolean; canChange: boolean; onSaved: () => void }) {
+  const t = useT();
+  const [error, setError] = useState<string | null>(null);
+  const save = (body: object) => {
+    setError(null);
+    void api("/api/org/company", { method: "PATCH", body })
+      .then(onSaved)
+      .catch((err: Error) => setError(err.message));
+  };
+  return (
+    <section className="section">
+      <h2>{t("Punches")}</h2>
+      <div className="surface punch-settings">
+        <div className="field">
+          <label htmlFor="portal-punch">{t("Punching from the employee portal")}</label>
+          <select id="portal-punch" style={{ maxWidth: "26rem" }} value={portalPunch} disabled={!canChange} onChange={(e) => save({ portalPunch: e.target.value })}>
+            <option value="approval">{t("Allowed, HR approves each punch (recommended)")}</option>
+            <option value="auto">{t("Allowed, counts at once")}</option>
+            <option value="off">{t("Not allowed")}</option>
+          </select>
+          <span className="hint">{t("For when no device can be used, such as in a power cut. Employees get a Punch in / Punch out button in their portal. Each punch is marked as from the portal, with the phone's location if the employee allows it.")}</span>
+        </div>
+        <div className="field">
+          <label htmlFor="time-away">{t("Time away during the day")}</label>
+          <select id="time-away" style={{ maxWidth: "26rem" }} value={deductTimeAway ? "deduct" : "keep"} disabled={!canChange} onChange={(e) => save({ deductTimeAway: e.target.value === "deduct" })}>
+            <option value="deduct">{t("Take it off the hours worked")}</option>
+            <option value="keep">{t("Show it, but count first punch to last as worked")}</option>
+          </select>
+          <span className="hint">{t("Punches go in and out by turn. Someone who punches at 10:00, 11:00, 12:00 and 8:00 PM was away from 11:00 to 12:00.")}</span>
+        </div>
+      </div>
       <ErrorNotice message={error} />
     </section>
   );
@@ -492,6 +530,8 @@ const ACTION_TEXT: Record<string, string> = {
   "backup.create": "made a database backup",
   "backup.download": "downloaded a database backup",
   "correction.create": "added a punch by hand",
+  "correction.portal_punch": "punched from the portal",
+  "push.subscribe": "turned on punch alerts on a device",
   setup: "set up OpenTipsoi",
   "password.change": "changed their password",
   "team.create": "added a team member",

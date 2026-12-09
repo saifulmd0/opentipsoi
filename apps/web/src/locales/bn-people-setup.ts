@@ -26,6 +26,8 @@ export const bn: Record<string, string> = {
   "Sign out": "সাইন আউট",
   "Version {version}": "সংস্করণ {version}",
   "What's new": "নতুন কী এসেছে",
+  "Install app": "অ্যাপ হিসেবে ইনস্টল করুন",
+  "In Safari, tap the Share button, then Add to Home Screen.": "সাফারিতে শেয়ার বাটনে চাপুন, তারপর Add to Home Screen বেছে নিন।",
   // Common words
   "Name": "নাম",
   "Number": "নম্বর",
@@ -427,6 +429,7 @@ export const bn: Record<string, string> = {
   "turned off two-step sign-in": "টু-স্টেপ সাইন-ইন বন্ধ করেছেন",
   "turned off someone's two-step sign-in": "একজনের টু-স্টেপ সাইন-ইন বন্ধ করেছেন",
   "added a punch by hand": "হাতে একটি পাঞ্চ যোগ করেছেন",
+  "turned on punch alerts on a device": "একটি ডিভাইসে পাঞ্চের সতর্কবার্তা চালু করেছেন",
   "set up OpenTipsoi": "OpenTipsoi সেটআপ করেছেন",
   "changed their password": "নিজের পাসওয়ার্ড বদলেছেন",
   "added a team member": "একজন টিম সদস্য যোগ করেছেন",

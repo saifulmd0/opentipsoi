@@ -7,6 +7,8 @@ import type { DeviceStore, StoredPunch } from "./devices/store.js";
 /** Events pushed to open admin screens over Server-Sent Events. */
 export type LiveEvent =
   | { type: "punch"; punch: StoredPunch & { deviceSerial: string } }
+  /** An employee punched from their portal. */
+  | { type: "portal_punch"; punch: { id: number; employeeId: number; employeeName: string; at: string; status: "pending" | "approved" | "rejected" } }
   /** Something in the device list changed: discovered, online, offline, settings. */
   | { type: "devices" }
   /** Our copy of a device's user list changed. */
